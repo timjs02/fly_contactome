@@ -21,8 +21,9 @@ Conceptual overview:
 """
 
 class NeuronProcessing:
-    def __init__(self, resolution: int = 8) -> None:
-        self.resolution = resolution # voxel resolution [nm], default 8 nm x 8 nm x 8 nm voxels
+    def __init__(self, resolution: float = 8.0) -> None:
+        self.resolution = resolution # voxel resolution [nm], default 8 nm x 8 nm x 8 nm per coordinate unit
+        
     
     def get_neuprint_annotations(self, client: neu.Client, criteria: str) -> pd.DataFrame:
         """
@@ -75,11 +76,23 @@ class NeuronProcessing:
             logging.error(f"Error fetching local neuron annotations: {e}")
             return pd.DataFrame()
 
+    def get_native_units(self, real_units: float) -> float:
+        """
+        Convert a value from nanometers to the dataset-native units.
+
+        Args:
+            real_units (float): The real unit value in nanometers.
+
+        Returns:
+            float: The corresponding value in native units.
+        """
+        return real_units / self.resolution
+
     def adjacent_vertices(
         self,
         vertices_a: np.ndarray,
         vertices_b: np.ndarray,
-        threshold: float,
+        threshold_nm: float,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Return vertices in each mesh that are near any vertex in the other.
 
@@ -90,8 +103,7 @@ class NeuronProcessing:
         Args:
             vertices_a: First mesh's vertex coordinates, shaped ``(n, 3)``.
             vertices_b: Second mesh's vertex coordinates, shaped ``(m, 3)``.
-            threshold: Inclusive maximum Euclidean distance, in the same units
-                as the vertex coordinates. Must be finite and non-negative.
+            threshold_nm: Inclusive maximum distance, in nm. Must be finite and non-negative.
 
         Returns:
             A pair ``(near_a, near_b)``. ``near_a`` contains vertices from
@@ -104,6 +116,8 @@ class NeuronProcessing:
             ValueError: If an input is not a finite ``(n, 3)`` array, or if
                 ``threshold`` is negative or non-finite.
         """
+        threshold = self.get_native_units(threshold_nm)  # Convert threshold (nm) to native units
+
         vertices_a = np.asarray(vertices_a, dtype=float)
         vertices_b = np.asarray(vertices_b, dtype=float)
 
@@ -131,7 +145,7 @@ class NeuronProcessing:
     def count_contact_vertices_by_voxel(
         self,
         nearby_vertices: tuple[np.ndarray, np.ndarray],
-        resolution: float = 100.0,
+        resolution_nm: float,
     ) -> tuple[dict[tuple[int, int, int], int], int]:
         """Count shared-voxel vertex support as a contact proxy.
 
@@ -144,8 +158,7 @@ class NeuronProcessing:
         Args:
             nearby_vertices: The pair of point arrays returned by
                 ``find_nearby_mesh_vertices``.
-            resolution: Cubic voxel side length, in the same units as the
-                coordinates. Defaults to 100 (100 nm for current mesh data).
+            resolution_nm: Cubic voxel side length, in nm. Defaults to 100.
 
         Returns:
             A pair ``(voxel_min_counts, total_score)``. The dictionary voxel_min_counts maps
@@ -156,6 +169,8 @@ class NeuronProcessing:
             ValueError: If the input is not a pair of finite ``(n, 3)`` arrays
                 or if ``resolution`` is not finite and strictly positive.
         """
+        resolution = self.get_native_units(resolution_nm)  # Convert resolution (nm) to native units
+        
         if not isinstance(nearby_vertices, tuple) or len(nearby_vertices) != 2:
             raise ValueError("nearby_vertices must be a pair of point arrays")
 
@@ -214,5 +229,5 @@ class NeuronProcessing:
         Returns:
             Local neuron annotations with a distance_nm column, excluding the target.
         """
-    
+        threshold = self.get_native_units(threshold_nm)  # Convert threshold to native units
     
