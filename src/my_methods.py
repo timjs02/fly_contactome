@@ -24,6 +24,25 @@ class NeuronProcessing:
     def __init__(self, resolution: int = 8) -> None:
         self.resolution = resolution # voxel resolution [nm], default 8 nm x 8 nm x 8 nm voxels
     
+    def get_neuprint_annotations(self, client: neu.Client, criteria: str) -> pd.DataFrame:
+        """
+        Fetch neuron annotations from the neuprint server based on given criteria.
+        Args:
+                criteria (str): The criteria to filter neurons (e.g., neuron type), see NeuronCriteria class in neuprint.
+                client (neu.Client): An instance of the neuprint Client.
+
+        Returns:
+                pd.DataFrame: A DataFrame containing neuron annotations.
+        """
+
+        try:
+            if client is not None:
+                neurons, syndist = neu.fetch_neurons(criteria=criteria, client=client)
+                return neurons
+        except Exception as e:
+            logging.error(f"Error fetching neuron annotations: {e}")
+            return pd.DataFrame()
+    
     def get_neurontype_bybodyid(self, bodyId: int, dataset: pd.DataFrame) -> str:
         """
         Extract the neuron type from a neuron DataFrame based on bodyId.
@@ -36,25 +55,7 @@ class NeuronProcessing:
             return f"No annotation found for bodyId {bodyId}"
         else:
             return row["type"].iloc[0]
-    
-    def get_neuprint_annotations(self, client: neu.Client, criteria: str) -> pd.DataFrame:
-        """
-        Fetch neuron annotations from the neuprint server based on given criteria.
-        Args:
-                criteria (str): The criteria to filter neurons (e.g., neuron type), see NeuronCriteria class in neuprint.
-                client (neu.Client): An instance of the neuprint Client.
-        
-        Returns:
-                pd.DataFrame: A DataFrame containing neuron annotations.
-        """
-        
-        try:
-            if client is not None:
-                neurons, syndist = neu.fetch_neurons(criteria=criteria, client=client)
-                return neurons
-        except Exception as e:
-            logging.error(f"Error fetching neuron annotations: {e}")
-            return pd.DataFrame()
+
 
     def get_neurons_bytype(self, neuron_type: str, dataset: pd.DataFrame) -> pd.DataFrame:
         """
@@ -74,7 +75,7 @@ class NeuronProcessing:
             logging.error(f"Error fetching local neuron annotations: {e}")
             return pd.DataFrame()
 
-    def find_nearby_mesh_vertices(
+    def adjacent_vertices(
         self,
         vertices_a: np.ndarray,
         vertices_b: np.ndarray,
@@ -83,14 +84,14 @@ class NeuronProcessing:
         """Return vertices in each mesh that are near any vertex in the other.
 
         A vertex is included when its nearest vertex in the other array has a
-        Euclidean distance strictly less than ``threshold``. The returned
+        Euclidean distance less than or equal to ``threshold``. The returned
         arrays preserve each input's coordinate values and order.
 
         Args:
             vertices_a: First mesh's vertex coordinates, shaped ``(n, 3)``.
             vertices_b: Second mesh's vertex coordinates, shaped ``(m, 3)``.
-            threshold: Strict maximum Euclidean distance, in the same units as
-                the vertex coordinates. Must be finite and non-negative.
+            threshold: Inclusive maximum Euclidean distance, in the same units
+                as the vertex coordinates. Must be finite and non-negative.
 
         Returns:
             A pair ``(near_a, near_b)``. ``near_a`` contains vertices from
@@ -125,6 +126,8 @@ class NeuronProcessing:
 
         return vertices_a[distance_a <= threshold], vertices_b[distance_b <= threshold]
 
+
+    # revise
     def count_contact_vertices_by_voxel(
         self,
         nearby_vertices: tuple[np.ndarray, np.ndarray],
@@ -179,7 +182,7 @@ class NeuronProcessing:
         for points in point_clouds:
             # Floor-based indices provide a stable origin-aligned grid, including for negatives.
             voxel_indices, counts = np.unique(
-                np.floor(points / resolution).astype(np.int64),
+                np.floor(points / resolution).astype(np.int64), # TODO: seems wrong !!
                 axis=0,
                 return_counts=True,
             )
