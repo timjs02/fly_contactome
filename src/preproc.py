@@ -1,0 +1,262 @@
+import pandas as pd
+import numpy as np
+from typing import Optional, List, Union
+from pathlib import Path
+import logging
+import json
+
+try:
+    import asyncssh
+except ImportError:
+    asyncssh = None
+
+logging.basicConfig(level=logging.INFO)
+def load_mesh(self, file_obj_path: str) -> pd.DataFrame:
+    """Load the first mesh in an OBJ file and return its vertex coordinates.
+
+    Args:
+        self: The instance associated with this helper; it is not used directly.
+        file_obj_path: Path to the Wavefront OBJ file to load.
+
+    Returns:
+        A pandas DataFrame with one row per vertex and ``x``, ``y``, and ``z``
+        columns containing the vertex coordinates.
+    """
+    # Parse the OBJ file and select its first mesh object.
+    scene = pywavefront.Wavefront(file_obj_path, collect_faces=True)
+    mesh = scene.mesh_list[0] # First mesh; mesh_list is a list of meshes.
+
+    # Group the flat vertex coordinates into rows and label each axis.
+    verts = mesh.vertices # flat list: [x0,y0,z0, x1,y1,z1, ...]
+    verts_arr = [[verts[i], verts[i + 1], verts[i + 2]] for i in range(0, len(verts), 3)]
+    verts_df = pd.DataFrame(verts_arr, columns=["x", "y", "z"])
+
+    # Faces (triangulated if collect_faces=True)
+    faces_df = pd.DataFrame({"face_vertices": mesh.faces})
+    return verts_df
+
+def load_dataset(
+    path: str | Path,
+    rename_map_path: str | Path | None = None,
+    nan_check_columns: list[str] | None = None,
+) -> pd.DataFrame:
+    """Load a tabular dataset, optionally renaming columns using a JSON mapping.
+
+    CSV, TSV, text, Feather, and Parquet files (``.parquet`` or ``.pq``) are
+    supported. Without ``rename_map_path``, column names are left unchanged.
+    When provided, the JSON file must contain an object mapping existing column
+    names to their desired names, for example ``{"body_id": "bodyId",
+    "cell": "cell_type"}``.
+
+    Args:
+        path: Path to the CSV, TSV, text, Feather, or Parquet dataset.
+        rename_map_path: Optional path to a JSON object mapping source column
+            names to destination names.
+        nan_check_columns: Optional list of column names used to filter rows;
+            rows with a NaN value in any listed column are removed. Each column
+            must exist after any rename mapping is applied.
+
+    Returns:
+        A DataFrame containing the loaded data after optional renaming and
+        cleanup. ``bodyId`` and complete ``x``, ``y``, ``z`` coordinates are
+        normalized when those canonical columns are present.
+    """
+    # Resolve and validate the input path before selecting a reader.
+    data_path = Path(path)
+    if not data_path.exists():
+        raise FileNotFoundError(f"Dataset file not found: {data_path}")
+
+    # Use the reader that matches the file format; infer separators for .txt.
+    suffix = data_path.suffix.lower()
+    if suffix == ".feather":
+        df = pd.read_feather(data_path)
+    elif suffix in {".parquet", ".pq"}:
+        df = pd.read_parquet(data_path)
+    elif suffix in {".csv", ".tsv", ".txt"}:
+        sep = "," if suffix == ".csv" else ("\t" if suffix == ".tsv" else None)
+        df = pd.read_csv(data_path, sep=sep, engine="python" if sep is None else "c")
+    else:
+        df = pd.read_csv(data_path)
+
+    # Work on a copy so subsequent normalization does not affect shared data.
+    df = df.copy()
+
+    # Apply an optional JSON mapping from source names to destination names.
+    if rename_map_path is not None:
+        rename_path = Path(rename_map_path)
+        if not rename_path.exists():
+            raise FileNotFoundError(f"Column rename map not found: {rename_path}")
+        with rename_path.open("r", encoding="utf-8") as handle:
+            rename_map = json.load(handle)
+        if not isinstance(rename_map, dict) or not all(
+            isinstance(source, str) and isinstance(target, str)
+            for source, target in rename_map.items()
+        ):
+            raise ValueError("Column rename JSON must be an object of string column names")
+        df = df.rename(columns=rename_map)
+
+    # Convert neuron IDs to integers and discard values that cannot be parsed.
+    if "bodyId" in df.columns:
+        df["bodyId"] = pd.to_numeric(df["bodyId"], errors="coerce")
+        df = df.dropna(subset=["bodyId"])
+        df["bodyId"] = df["bodyId"].astype(int)
+
+    # Normalize coordinates and retain only rows with all three valid values.
+    # coordinate_columns = ["x", "y", "z"]
+    # if all(column in df.columns for column in coordinate_columns):
+    #     for column in coordinate_columns:
+    #         df[column] = pd.to_numeric(df[column], errors="coerce")
+    #     df = df.dropna(subset=coordinate_columns)
+
+    # Optionally remove rows missing values in caller-selected columns.
+    if nan_check_columns is not None:
+        if not all(isinstance(column, str) for column in nan_check_columns):
+            raise TypeError("nan_check_columns must contain only column-name strings")
+        missing_columns = [column for column in nan_check_columns if column not in df.columns]
+        if missing_columns:
+            raise ValueError(f"NaN check columns not found in dataset: {missing_columns}")
+        if nan_check_columns:
+            df = df.dropna(subset=nan_check_columns)
+    
+    # Return a clean, consecutive index after any rows were removed.
+    return df.reset_index(drop=True)
+
+def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
+    """Read vertex coordinates from a Wavefront OBJ file.
+
+    Args:
+        obj_path: Path to the OBJ file. Only ``v`` vertex records are read;
+            faces, normals, and texture coordinates are ignored.
+
+    Returns:
+        A float NumPy array with shape ``(n_vertices, 3)``, containing the
+        ``x``, ``y``, and ``z`` coordinates of each parsed vertex.
+
+    Raises:
+        FileNotFoundError: If ``obj_path`` does not exist.
+        ValueError: If a vertex coordinate is malformed or no vertices exist.
+    """
+    # Ensure the requested mesh exists before opening it.
+    path = Path(obj_path)
+    if not path.exists():
+        raise FileNotFoundError(f"Mesh file not found: {path}")
+
+    # Read only OBJ vertex records; other records and comments are irrelevant.
+    vertices: List[List[float]] = []
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            parts = stripped.split()
+            if parts[0] == "v" and len(parts) >= 4:
+                try:
+                    # Keep the first three coordinates from each vertex record.
+                    vertices.append([float(parts[1]), float(parts[2]), float(parts[3])])
+                except ValueError as exc:
+                    raise ValueError(f"Malformed vertex in OBJ file {path}: {stripped}") from exc
+
+    # Reject empty meshes, otherwise return a numeric (n, 3) array.
+    if not vertices:
+        raise ValueError(f"No vertices found in OBJ file: {path}")
+    return np.asarray(vertices, dtype=float)
+
+
+async def fetch_mesh_via_sftp(
+    meshes_by_type: dict[str, list[int]],
+    remote_root: str,
+    local_root: str | Path,
+    host: str,
+    username: str,
+    password: str,
+    port: int = 22,
+    known_hosts: str | Path | None = None,
+) -> dict[str, dict[int, str]]:
+    """Connect by password-authenticated SSH and optionally download grouped meshes.
+
+    Remote files are expected at ``{remote_root}/{neuron_type}/{body_id}.obj``
+    and are saved beneath the same type-specific directory under ``local_root``.
+    Passing an empty ``meshes_by_type`` mapping checks the SSH connection only;
+    it does not start an SFTP session or access remote files.
+
+    Args:
+        meshes_by_type: Mapping from neuron-type directory names to lists of
+            integer body IDs whose OBJ meshes should be downloaded.
+        remote_root: Remote directory containing the neuron-type directories.
+        local_root: Local directory under which downloaded meshes are stored.
+        host: SFTP server hostname.
+        username: Account name used to authenticate with the server.
+        password: Account password used to authenticate with the server.
+        port: SSH/SFTP server port. Defaults to 22.
+        known_hosts: Optional path to a known-hosts file. When omitted,
+            AsyncSSH uses its default host-key verification settings.
+
+    Returns:
+        A nested mapping of neuron type to body ID to the downloaded local path.
+
+    Raises:
+        RuntimeError: If AsyncSSH is not installed.
+        TypeError: If the mapping or its body-ID lists have invalid types.
+        ValueError: If a neuron type is not a single directory name or a body
+            ID is not a non-negative integer.
+        Connection or transfer errors from AsyncSSH propagate to the caller.
+    """
+    # Require the optional SFTP library and a mapping before doing any work.
+    if asyncssh is None:
+        raise RuntimeError("asyncssh is required for SFTP downloads; install it with 'pip install asyncssh'")
+    if not isinstance(meshes_by_type, dict):
+        raise TypeError("meshes_by_type must map neuron-type strings to lists of body IDs")
+
+    # Normalize the local destination and prepare the result mapping.
+    local_root_path = Path(local_root)
+    downloads: dict[str, dict[int, str]] = {}
+    remote_root = remote_root.rstrip("/")
+
+    # Validate names and IDs before opening the network connection.
+    for neuron_type, body_ids in meshes_by_type.items():
+        if not isinstance(neuron_type, str):
+            raise TypeError("Neuron-type keys must be strings")
+        if not neuron_type or "/" in neuron_type or neuron_type in {".", ".."}:
+            raise ValueError(f"Neuron type must be a single directory name: {neuron_type!r}")
+        if not isinstance(body_ids, list):
+            raise TypeError(f"Body IDs for neuron type {neuron_type!r} must be a list")
+        for body_id in body_ids:
+            if isinstance(body_id, bool) or not isinstance(body_id, (int, np.integer)):
+                raise TypeError(f"Body IDs must be integers; got {body_id!r}")
+            if body_id < 0:
+                raise ValueError(f"Body IDs must be non-negative; got {body_id}")
+
+    # Pass credentials and use an explicit known-hosts file only when supplied.
+    connection_options = {
+        "port": port,
+        "username": username,
+        "password": password,
+    }
+    if known_hosts is not None:
+        connection_options["known_hosts"] = str(known_hosts)
+
+    # Authenticate once; an empty request is a connection-only check.
+    async with asyncssh.connect(host, **connection_options) as connection:
+        if not meshes_by_type:
+            return downloads
+        # Reuse one SFTP session to download every requested mesh.
+        async with connection.start_sftp_client() as sftp:
+            for neuron_type, body_ids in meshes_by_type.items():
+                # Mirror the server's neuron-type directory locally.
+                type_directory = local_root_path / neuron_type
+                type_directory.mkdir(parents=True, exist_ok=True)
+                downloads[neuron_type] = {}
+
+                for body_id in body_ids:
+                    # Build matching remote/local OBJ paths and transfer the mesh.
+                    body_id = int(body_id)
+                    filename = f"{body_id}.obj"
+                    remote_path = f"{remote_root}/{neuron_type}/{filename}"
+                    local_path = type_directory / filename
+                    await sftp.get(remote_path, str(local_path))
+
+                    # Keep the downloaded path indexed by its neuron type and ID.
+                    downloads[neuron_type][body_id] = str(local_path)
+
+    # Return the paths only after all requested files have downloaded.
+    return downloads
