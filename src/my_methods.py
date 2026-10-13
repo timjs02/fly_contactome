@@ -1,4 +1,5 @@
 from pathlib import Path
+from networkx import neighbors
 import pywavefront
 import pandas as pd
 import numpy as np
@@ -8,7 +9,7 @@ import navis
 import navis.interfaces.neuprint as neu
 import plotly.offline
 from typing import Optional, List
-from scipy.spatial import KDTree
+from scipy.spatial import KDTree, cKDTree
 """ 
 Conceptual overview:
     We have a neuron with annotations. One value is the bodyId, a unique identifier for the neuron. 
@@ -24,7 +25,6 @@ class NeuronProcessing:
     def __init__(self, resolution: float = 8.0) -> None:
         self.resolution = resolution # voxel resolution [nm], default 8 nm x 8 nm x 8 nm per coordinate unit
         
-    
     def get_neuprint_annotations(self, client: neu.Client, criteria: str) -> pd.DataFrame:
         """
         Fetch neuron annotations from the neuprint server based on given criteria.
@@ -116,7 +116,8 @@ class NeuronProcessing:
             ValueError: If an input is not a finite ``(n, 3)`` array, or if
                 ``threshold`` is negative or non-finite.
         """
-        threshold = self.get_native_units(threshold_nm)  # Convert threshold (nm) to native units
+        # KDTree coordinates use dataset-native units, so convert the nm cutoff first.
+        threshold = self.get_native_units(threshold_nm)
 
         vertices_a = np.asarray(vertices_a, dtype=float)
         vertices_b = np.asarray(vertices_b, dtype=float)
@@ -134,14 +135,33 @@ class NeuronProcessing:
         if len(vertices_a) == 0 or len(vertices_b) == 0:
             return vertices_a[:0].copy(), vertices_b[:0].copy()
 
-        # Query each mesh against the other to select vertices with any nearby counterpart.
-        distance_a, _ = KDTree(vertices_b).query(vertices_a, k=1)
-        distance_b, _ = KDTree(vertices_a).query(vertices_b, k=1)
+        
+        # Build one spatial index per mesh; each query below searches only the other mesh.
+        tree_a = KDTree(vertices_a, balanced_tree=True)
+        tree_b = KDTree(vertices_b, balanced_tree=True)
 
-        return vertices_a[distance_a <= threshold], vertices_b[distance_b <= threshold]
+        # For each A vertex, find its nearest B vertex; the distance bound avoids
+        # searching for matches beyond the cutoff (those distances are returned as inf).
+        distance_a, _ = tree_b.query(vertices_a, k=1, distance_upper_bound=threshold)
+
+        # Repeat in the opposite direction so qualifying vertices from both meshes are kept.
+        distance_b, _ = tree_a.query(vertices_b, k=1, distance_upper_bound=threshold)
+
+        # A finite nearest-neighbor distance means that vertex found a match within threshold.
+        near_a = vertices_a[np.isfinite(distance_a)]
+        near_b = vertices_b[np.isfinite(distance_b)]
+        return near_a, near_b
 
 
     # revise
+        """idea:
+        Voxel contact proxy: navis.voxelize is relevant: 
+        it can voxelize mesh vertices and optionally store per-voxel point counts 
+        with counts=True. It is not a drop-in replacement for your shared-voxel/minimum-count score. 
+        To compare two outputs, voxelize them at the same pitch and with common bounds/grid alignment, 
+        then combine their counts. Navis’s voxelization counts sampled vertices; 
+        it does not turn your score into a calibrated contact area.
+        """
     def count_contact_vertices_by_voxel(
         self,
         nearby_vertices: tuple[np.ndarray, np.ndarray],
