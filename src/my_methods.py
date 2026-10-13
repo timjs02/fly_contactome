@@ -165,7 +165,7 @@ class NeuronProcessing:
     def count_contact_vertices_by_voxel(
         self,
         nearby_vertices: tuple[np.ndarray, np.ndarray],
-        resolution_nm: float,
+        resolution_nm: float
     ) -> tuple[dict[tuple[int, int, int], int], int]:
         """Count shared-voxel vertex support as a contact proxy.
 
@@ -178,11 +178,11 @@ class NeuronProcessing:
         Args:
             nearby_vertices: The pair of point arrays returned by
                 ``find_nearby_mesh_vertices``.
-            resolution_nm: Cubic voxel side length, in nm. Defaults to 100.
+            resolution_nm: Cubic voxel side length in which to count minimum vertices, in nm. Defaults to 100.
 
         Returns:
             A pair ``(voxel_min_counts, total_score)``. The dictionary voxel_min_counts maps
-            integer ``(ix, iy, iz)`` voxel indices to positive minimum counts. 
+            integer ``(ix, iy, iz)`` voxel indices to positive minimum vertex counts per voxel.
             The int total_score is the sum of all minimum counts across all voxels.
 
         Raises:
@@ -217,7 +217,7 @@ class NeuronProcessing:
         for points in point_clouds:
             # Floor-based indices provide a stable origin-aligned grid, including for negatives.
             voxel_indices, counts = np.unique(
-                np.floor(points / resolution).astype(np.int64), # TODO: seems wrong !!
+                np.floor(points / resolution).astype(np.int64),
                 axis=0,
                 return_counts=True,
             )
@@ -226,12 +226,15 @@ class NeuronProcessing:
             )
 
         counts_a, counts_b = voxel_counts
+        
         # The arrays contain independently nearby vertices, not paired matches.
         voxel_min_counts = {
-            voxel: min(count, counts_b[voxel])
-            for voxel, count in counts_a.items()
-            if voxel in counts_b
+            voxel_idx: min(count, counts_b[voxel_idx])
+            for voxel_idx, count in counts_a.items()
+            if voxel_idx in counts_b
         }
+        
+        # The total score is the sum of all minimum counts across all voxels.
         total_score = sum(voxel_min_counts.values())
         return voxel_min_counts, total_score
         
