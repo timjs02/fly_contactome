@@ -1,5 +1,6 @@
 import sys
 import csv
+import re
 from pathlib import Path
 from typing import Any, cast
 
@@ -7,6 +8,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.legend import Legend
+from mpl_toolkits.mplot3d.art3d import Line3DCollection
 from mpl_toolkits.mplot3d.axes3d import Axes3D
 import numpy as np
 import pytest
@@ -91,6 +93,59 @@ def test_plot_3d_points_rejects_invalid_axes():
     plt.close(fig)
 
 
+def test_plot_3d_points_draws_origin_aligned_voxel_wireframes():
+    points = {"mesh": np.array([[0.0, 0.0, 0.0]])}
+    voxel_indices = np.array([[-1, 0, 2]])
+
+    fig, ax = plot_3d_points(
+        points,
+        voxel_indices=voxel_indices,
+        voxel_size=2.0,
+    )
+
+    voxel_lines = next(
+        collection for collection in ax.collections
+        if isinstance(collection, Line3DCollection)
+    )
+    segments = np.asarray(voxel_lines._segments3d)
+    assert segments.shape == (12, 2, 3)
+    np.testing.assert_allclose(segments.min(axis=(0, 1)), [-2.0, 0.0, 4.0])
+    np.testing.assert_allclose(segments.max(axis=(0, 1)), [0.0, 2.0, 6.0])
+    np.testing.assert_allclose(voxel_lines.get_colors()[0], [1.0, 0.0, 0.0, 1.0])
+    plt.close(fig)
+
+
+def test_plot_3d_points_interactive_matplotlib_returns_figure_and_voxel_overlay():
+    fig, ax = plot_3d_points_interactive(
+        {"mesh": np.array([[0.0, 0.0, 0.0]])},
+        backend="matplotlib",
+        voxel_indices=np.array([[0, 0, 0]]),
+        voxel_size=4.0,
+    )
+
+    assert fig is ax.figure
+    assert len(ax.collections) == 2
+    plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    ("voxel_indices", "voxel_size"),
+    [
+        (np.array([[0, 0, 0]]), None),
+        (None, 1.0),
+        (np.array([[0.5, 0, 0]]), 1.0),
+        (np.array([[0, 0]]), 1.0),
+    ],
+)
+def test_plot_3d_points_rejects_invalid_voxel_overlay(voxel_indices, voxel_size):
+    with pytest.raises(ValueError):
+        plot_3d_points(
+            np.array([[0.0, 0.0, 0.0]]),
+            voxel_indices=voxel_indices,
+            voxel_size=voxel_size,
+        )
+
+
 @pytest.mark.parametrize(
     ("suffix", "delimiter"),
     [(".csv", ","), (".tsv", "\t")],
@@ -101,8 +156,10 @@ def test_export_voxel_counts_writes_indices_centers_and_values(tmp_path, suffix,
 
     result_path = export_voxel_counts(voxel_counts, output_path, resolution=100.0)
 
-    assert result_path == output_path
-    with output_path.open(newline="", encoding="utf-8") as handle:
+    assert result_path.parent == output_path.parent
+    assert re.fullmatch(rf"counts_\d{{8}}_\d{{6}}_\d{{6}}{suffix}", result_path.name)
+    assert result_path.is_file()
+    with result_path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle, delimiter=delimiter))
     assert list(rows[0]) == [
         "voxel_i", "voxel_j", "voxel_k", "x", "y", "z", "min_vertex_count"
@@ -122,9 +179,10 @@ def test_export_voxel_counts_writes_indices_centers_and_values(tmp_path, suffix,
 def test_export_voxel_counts_writes_header_for_empty_mapping(tmp_path):
     output_path = tmp_path / "empty.csv"
 
-    export_voxel_counts({}, output_path)
+    result_path = export_voxel_counts({}, output_path)
 
-    assert output_path.read_text(encoding="utf-8").strip() == (
+    assert re.fullmatch(r"empty_\d{8}_\d{6}_\d{6}\.csv", result_path.name)
+    assert result_path.read_text(encoding="utf-8").strip() == (
         "voxel_i,voxel_j,voxel_k,x,y,z,min_vertex_count"
     )
 
@@ -145,7 +203,7 @@ def test_export_voxel_counts_rejects_invalid_arguments(tmp_path, voxel_counts, o
 
 
 def test_plot_3d_points_interactive_saves_labeled_plotly_html(tmp_path):
-    output_path = tmp_path / "plots" / "points.html"
+    requested_path = tmp_path / "plots" / "points.html"
     points = {
         "Dm4": np.array([[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]]),
         "L3": np.array([[6.0, 7.0, 8.0]]),
@@ -153,7 +211,7 @@ def test_plot_3d_points_interactive_saves_labeled_plotly_html(tmp_path):
 
     fig = plot_3d_points_interactive(
         points,
-        output_path,
+        requested_path,
         colors={"Dm4": "red", "L3": "blue"},
         point_size=4.0,
         opacity=0.5,
@@ -161,6 +219,8 @@ def test_plot_3d_points_interactive_saves_labeled_plotly_html(tmp_path):
         axis_labels=("X nm", "Y nm", "Z nm"),
     )
 
+    output_path = next(requested_path.parent.glob("points_*.html"))
+    assert re.fullmatch(r"points_\d{8}_\d{6}_\d{6}\.html", output_path.name)
     assert output_path.is_file()
     html = output_path.read_text(encoding="utf-8")
     assert "<html" in html.lower()

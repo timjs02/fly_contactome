@@ -1,13 +1,72 @@
 import csv
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
+from mpl_toolkits.mplot3d.art3d import Line3DCollection
 from mpl_toolkits.mplot3d.axes3d import Axes3D
 import plotly.graph_objects as go
+
+
+def _timestamped_path(path: str | Path) -> Path:
+	path = Path(path)
+	timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+	return path.with_name(f"{path.stem}_{timestamp}{path.suffix}")
+
+
+def _voxel_wireframe_geometry(
+	voxel_indices: np.ndarray | None,
+	voxel_size: float | None,
+) -> tuple[np.ndarray, np.ndarray]:
+	"""Return cube corners and wireframe segments for origin-aligned voxels."""
+	if voxel_indices is None:
+		if voxel_size is not None:
+			raise ValueError("voxel_indices are required when voxel_size is provided")
+		return np.empty((0, 3)), np.empty((0, 2, 3))
+	if voxel_size is None:
+		raise ValueError("voxel_size is required when voxel_indices are provided")
+
+	try:
+		voxel_size = float(voxel_size)
+	except (TypeError, ValueError) as error:
+		raise ValueError("voxel_size must be finite and strictly positive") from error
+	if not np.isfinite(voxel_size) or voxel_size <= 0:
+		raise ValueError("voxel_size must be finite and strictly positive")
+
+	try:
+		indices = np.asarray(voxel_indices, dtype=float)
+	except (TypeError, ValueError) as error:
+		raise ValueError("voxel_indices must be an integer point array") from error
+	if indices.size == 0:
+		indices = indices.reshape(0, 3)
+	if indices.ndim != 2 or indices.shape[1] != 3:
+		raise ValueError("voxel_indices must have shape (n_voxels, 3)")
+	if not np.isfinite(indices).all() or not np.equal(indices, np.floor(indices)).all():
+		raise ValueError("voxel_indices must contain finite integer coordinates")
+
+	corner_offsets = np.array(
+		[
+			[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
+			[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1],
+		],
+		dtype=float,
+	)
+	edge_indices = np.array(
+		[
+			[0, 1], [1, 2], [2, 3], [3, 0],
+			[4, 5], [5, 6], [6, 7], [7, 4],
+			[0, 4], [1, 5], [2, 6], [3, 7],
+		],
+		dtype=int,
+	)
+
+	voxel_corners = indices[:, None, :] * voxel_size + corner_offsets[None, :, :] * voxel_size
+	segments = voxel_corners[:, edge_indices, :].reshape(-1, 2, 3)
+	return voxel_corners.reshape(-1, 3), segments
 
 
 def plot_3d_points(
@@ -15,6 +74,8 @@ def plot_3d_points(
 	*,
 	ax: Axes3D | None = None,
 	colors: str | Sequence[str] | Mapping[str, str] | None = None,
+	voxel_indices: np.ndarray | None = None,
+	voxel_size: float | None = None,
 	point_size: float = 1.0,
 	alpha: float = 0.8,
 	title: str | None = None,
@@ -35,6 +96,8 @@ def plot_3d_points(
 		points: An ``(n, 3)`` array, or a mapping of labels to such arrays.
 		ax: Existing Matplotlib 3D axes to draw on; otherwise create a figure.
 		colors: Optional color or per-group colors.
+		voxel_indices: Optional ``(n, 3)`` integer voxel indices to outline in red.
+		voxel_size: Side length of each voxel in the same coordinate units as points.
 		point_size: Marker area in points squared; must be finite and non-negative.
 		alpha: Marker opacity from 0 to 1.
 		title: Optional axes title.
@@ -69,6 +132,7 @@ def plot_3d_points(
 		if not np.isfinite(array).all():
 			raise ValueError("Point coordinates must all be finite")
 		validated_groups.append((label, array))
+	voxel_corners, voxel_segments = _voxel_wireframe_geometry(voxel_indices, voxel_size)
 
 	if not validated_groups or not any(len(array) for _, array in validated_groups):
 		raise ValueError("At least one point is required")
@@ -116,6 +180,8 @@ def plot_3d_points(
 			color=color,
 			label=label,
 		)
+	if len(voxel_segments):
+		ax.add_collection3d(Line3DCollection(voxel_segments, colors="red", linewidths=0.8))
 
 	ax.set_title(title or "")
 	ax.set_xlabel(axis_labels[0])
@@ -124,8 +190,12 @@ def plot_3d_points(
 	ax.view_init(elev=elev, azim=azim)
 	if all(label is not None for label, _ in validated_groups):
 		ax.legend()
+	all_points = np.concatenate(
+		[array for _, array in validated_groups if len(array)]
+		+ ([voxel_corners] if len(voxel_corners) else [])
+	)
+	ax.auto_scale_xyz(all_points[:, 0], all_points[:, 1], all_points[:, 2])
 	if equal_aspect:
-		all_points = np.concatenate([array for _, array in validated_groups if len(array)])
 		spans = np.ptp(all_points, axis=0)
 		# Planar or linear clouds have zero spans; a unit extent keeps the box aspect valid.
 		spans[spans == 0] = 1.0
@@ -143,11 +213,12 @@ def export_voxel_counts(
 
 	The table contains integer voxel indices, voxel-center coordinates in the
 	same units as ``resolution``, and the minimum vertex count for each voxel.
+	A compact timestamp is inserted before the file extension.
 
 	Args:
 		voxel_min_counts: Sparse mapping returned by
 			``NeuronMethods.count_contact_vertices_by_voxel``.
-		output_path: Destination with a ``.csv`` or ``.tsv`` suffix.
+		output_path: Base destination with a ``.csv`` or ``.tsv`` suffix.
 		resolution: Cubic voxel side length used to calculate voxel centers.
 
 	Returns:
@@ -165,6 +236,7 @@ def export_voxel_counts(
 		delimiter = "\t"
 	else:
 		raise ValueError("output_path must have a .csv or .tsv suffix")
+	path = _timestamped_path(path)
 
 	try:
 		resolution = float(resolution)
@@ -207,37 +279,69 @@ def export_voxel_counts(
 
 def plot_3d_points_interactive(
 	points: np.ndarray | Mapping[str, np.ndarray],
-	output_html: str | Path,
+	output_html: str | Path | None = None,
 	*,
+	backend: str = "plotly",
 	colors: str | Sequence[str] | Mapping[str, str] | None = None,
+	voxel_indices: np.ndarray | None = None,
+	voxel_size: float | None = None,
 	point_size: float = 2.0,
 	opacity: float = 0.8,
 	title: str | None = None,
 	axis_labels: Sequence[str] = ("X", "Y", "Z"),
-) -> go.Figure:
-	"""Create and save an interactive Plotly 3D scatter plot as standalone HTML.
+) -> go.Figure | tuple[Figure, Axes3D]:
+	"""Plot 3D point clouds with Plotly HTML or Matplotlib voxel outlines.
 
-	This function builds a Plotly figure from point arrays; it does not convert
-	a Matplotlib figure. The HTML embeds Plotly.js and does not open a browser.
+	Plotly remains the default and saves a standalone HTML file. The Matplotlib
+	backend returns ``(fig, ax)`` and can optionally draw origin-aligned voxel
+	indices as red wireframe cubes. Voxel indices and point coordinates must use
+	the same coordinate units after scaling by ``voxel_size``. Plotly inserts a
+	compact timestamp before the requested HTML file extension.
 
 	Args:
 		points: An ``(n, 3)`` array, or a mapping of labels to such arrays.
-		output_html: Destination path with a ``.html`` or ``.htm`` suffix.
+		output_html: Plotly base destination path with a ``.html`` or ``.htm`` suffix.
+			Required for the Plotly backend and not used by Matplotlib.
+		backend: ``"plotly"`` to save HTML or ``"matplotlib"`` to return a figure.
 		colors: Optional color, per-group color sequence, or label-to-color mapping.
+		voxel_indices: Optional integer voxel indices; supported by Matplotlib only.
+		voxel_size: Voxel side length in the point-coordinate units; supported by Matplotlib only.
 		point_size: Marker diameter in pixels; must be finite and non-negative.
 		opacity: Marker opacity from 0 to 1.
 		title: Optional plot title.
 		axis_labels: Labels for the x, y, and z axes.
 
 	Returns:
-		The Plotly figure that was written to ``output_html``.
+		For Plotly, the figure written to ``output_html``. For Matplotlib, a
+		``(fig, ax)`` pair.
 
 	Raises:
-		ValueError: If the point arrays, plot options, or output suffix are invalid.
+		ValueError: If the backend, point arrays, voxel overlay, or output path is invalid.
 	"""
+	if backend == "matplotlib":
+		if output_html is not None:
+			raise ValueError("output_html is only supported by the Plotly backend")
+		return plot_3d_points(
+			points,
+			colors=colors,
+			voxel_indices=voxel_indices,
+			voxel_size=voxel_size,
+			point_size=point_size,
+			alpha=opacity,
+			title=title,
+			axis_labels=axis_labels,
+		)
+	if backend != "plotly":
+		raise ValueError("backend must be 'plotly' or 'matplotlib'")
+	if voxel_indices is not None or voxel_size is not None:
+		raise ValueError("voxel outlines are supported by the Matplotlib backend only")
+	if output_html is None:
+		raise ValueError("output_html is required for the Plotly backend")
+
 	path = Path(output_html)
 	if path.suffix.lower() not in {".html", ".htm"}:
 		raise ValueError("output_html must have a .html or .htm suffix")
+	path = _timestamped_path(path)
 
 	if isinstance(points, Mapping):
 		groups = list(points.items())
