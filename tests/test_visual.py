@@ -150,11 +150,11 @@ def test_plot_3d_points_rejects_invalid_voxel_overlay(voxel_indices, voxel_size)
     ("suffix", "delimiter"),
     [(".csv", ","), (".tsv", "\t")],
 )
-def test_export_voxel_counts_writes_indices_centers_and_values(tmp_path, suffix, delimiter):
+def test_export_voxel_counts_writes_corner_coordinates_counts_and_total(tmp_path, suffix, delimiter):
     output_path = tmp_path / f"counts{suffix}"
-    voxel_counts = {(-1, 0, 2): 3, (0, 1, -1): 1}
+    voxel_counts = ({(-1, 0, 2): 3, (0, 1, -1): 1}, 9)
 
-    result_path = export_voxel_counts(voxel_counts, output_path, resolution=100.0)
+    result_path = export_voxel_counts(voxel_counts, output_path, voxel_size=100.0)
 
     assert result_path.parent == output_path.parent
     assert re.fullmatch(rf"counts_\d{{8}}_\d{{6}}_\d{{6}}{suffix}", result_path.name)
@@ -162,44 +162,52 @@ def test_export_voxel_counts_writes_indices_centers_and_values(tmp_path, suffix,
     with result_path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle, delimiter=delimiter))
     assert list(rows[0]) == [
-        "voxel_i", "voxel_j", "voxel_k", "x", "y", "z", "min_vertex_count"
+        "x", "y", "z", "min_vertex_count", "total_score"
     ]
     assert rows == [
         {
-            "voxel_i": "-1", "voxel_j": "0", "voxel_k": "2",
-            "x": "-50.0", "y": "50.0", "z": "250.0", "min_vertex_count": "3",
+            "x": "-100.0", "y": "0.0", "z": "200.0",
+            "min_vertex_count": "3", "total_score": "",
         },
         {
-            "voxel_i": "0", "voxel_j": "1", "voxel_k": "-1",
-            "x": "50.0", "y": "150.0", "z": "-50.0", "min_vertex_count": "1",
+            "x": "0.0", "y": "100.0", "z": "-100.0",
+            "min_vertex_count": "1", "total_score": "",
+        },
+        {
+            "x": "", "y": "", "z": "", "min_vertex_count": "", "total_score": "9",
         },
     ]
 
 
-def test_export_voxel_counts_writes_header_for_empty_mapping(tmp_path):
+def test_export_voxel_counts_writes_summary_for_empty_mapping(tmp_path):
     output_path = tmp_path / "empty.csv"
 
-    result_path = export_voxel_counts({}, output_path)
+    result_path = export_voxel_counts(({}, 0), output_path, voxel_size=100.0)
 
     assert re.fullmatch(r"empty_\d{8}_\d{6}_\d{6}\.csv", result_path.name)
-    assert result_path.read_text(encoding="utf-8").strip() == (
-        "voxel_i,voxel_j,voxel_k,x,y,z,min_vertex_count"
-    )
+    with result_path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert list(rows[0]) == ["x", "y", "z", "min_vertex_count", "total_score"]
+    assert rows == [{"x": "", "y": "", "z": "", "min_vertex_count": "", "total_score": "0"}]
 
 
 @pytest.mark.parametrize(
-    ("voxel_counts", "output_path", "resolution"),
+    ("voxel_counts", "output_path", "voxel_size"),
     [
-        ({}, "counts.txt", 100.0),
-        ({}, "counts.csv", 0.0),
+        (({}, 0), "counts.txt", 100.0),
+        (({}, 0), "counts.csv", 0.0),
+        (({}, 0), "counts.csv", np.inf),
         ([], "counts.csv", 100.0),
-        ({(0, 0): 1}, "counts.csv", 100.0),
-        ({(0, 0, 0): 0}, "counts.csv", 100.0),
+        (([], 0), "counts.csv", 100.0),
+        (({(0, 0): 1}, 1), "counts.csv", 100.0),
+        (({(0, 0, 0): 0}, 0), "counts.csv", 100.0),
+        (({}, -1), "counts.csv", 100.0),
+        (({}, 1.5), "counts.csv", 100.0),
     ],
 )
-def test_export_voxel_counts_rejects_invalid_arguments(tmp_path, voxel_counts, output_path, resolution):
+def test_export_voxel_counts_rejects_invalid_arguments(tmp_path, voxel_counts, output_path, voxel_size):
     with pytest.raises(ValueError):
-        export_voxel_counts(voxel_counts, tmp_path / output_path, resolution=resolution)
+        export_voxel_counts(voxel_counts, tmp_path / output_path, voxel_size=voxel_size)
 
 
 def test_plot_3d_points_interactive_saves_labeled_plotly_html(tmp_path):
