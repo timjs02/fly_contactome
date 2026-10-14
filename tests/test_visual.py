@@ -232,3 +232,29 @@ def test_plot_3d_points_interactive_saves_labeled_plotly_html(tmp_path):
     assert [trace.marker.size for trace in plotly_data] == [4.0, 4.0]
     assert fig.layout.title.text == "Nearby neuron points"
     assert fig.layout.scene.xaxis.title.text == "X nm"
+
+
+def test_plot_3d_points_interactive_adds_plotly_voxel_wireframe(tmp_path):
+    requested_path = tmp_path / "plots" / "contact.html"
+    points = {"mesh": np.array([[-2.0, 0.0, 4.0]])}
+
+    fig = plot_3d_points_interactive(
+        points,
+        requested_path,
+        voxel_indices=np.array([[-1, 0, 2]]),
+        voxel_size=2.0,
+    )
+
+    assert len(fig.data) == 2
+    wireframe = fig.data[1]
+    assert wireframe.mode == "lines"
+    assert wireframe.name == "contact voxels"
+    assert wireframe.line.color == "red"
+    assert wireframe.hoverinfo == "skip"
+    assert tuple(wireframe.x[:3]) == (-2.0, 0.0, None)
+    assert tuple(wireframe.y[:3]) == (0.0, 0.0, None)
+    assert tuple(wireframe.z[:3]) == (4.0, 4.0, None)
+    assert tuple(wireframe.x[3:6]) == (0.0, 0.0, None)
+    assert tuple(wireframe.y[3:6]) == (0.0, 2.0, None)
+    assert tuple(wireframe.z[3:6]) == (4.0, 4.0, None)
+    assert next(requested_path.parent.glob("contact_*.html")).is_file()
