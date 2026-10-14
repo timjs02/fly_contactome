@@ -219,7 +219,7 @@ def export_voxel_counts(
 		voxel_min_counts: Sparse mapping returned by
 			``NeuronMethods.count_contact_vertices_by_voxel``.
 		output_path: Base destination with a ``.csv`` or ``.tsv`` suffix.
-		resolution: Cubic voxel side length used to calculate voxel centers.
+		resolution: Cubic voxel side length used to calculate voxel centers, in native coordinate units.
 
 	Returns:
 		The path to the written table.
@@ -292,11 +292,11 @@ def plot_3d_points_interactive(
 ) -> go.Figure | tuple[Figure, Axes3D]:
 	"""Plot 3D point clouds with Plotly HTML or Matplotlib voxel outlines.
 
-	Plotly remains the default and saves a standalone HTML file. The Matplotlib
-	backend returns ``(fig, ax)`` and can optionally draw origin-aligned voxel
-	indices as red wireframe cubes. Voxel indices and point coordinates must use
-	the same coordinate units after scaling by ``voxel_size``. Plotly inserts a
-	compact timestamp before the requested HTML file extension.
+	Plotly remains the default and saves a standalone HTML file. Both backends
+	can optionally draw origin-aligned voxel indices as red wireframe cubes.
+	Voxel indices and point coordinates must use the same coordinate units after
+	scaling by ``voxel_size``. Plotly inserts a compact timestamp before the
+	requested HTML file extension.
 
 	Args:
 		points: An ``(n, 3)`` array, or a mapping of labels to such arrays.
@@ -304,8 +304,8 @@ def plot_3d_points_interactive(
 			Required for the Plotly backend and not used by Matplotlib.
 		backend: ``"plotly"`` to save HTML or ``"matplotlib"`` to return a figure.
 		colors: Optional color, per-group color sequence, or label-to-color mapping.
-		voxel_indices: Optional integer voxel indices; supported by Matplotlib only.
-		voxel_size: Voxel side length in the point-coordinate units; supported by Matplotlib only.
+		voxel_indices: Optional integer voxel indices to outline as wireframe cubes.
+		voxel_size: Voxel side length in the point-coordinate units.
 		point_size: Marker diameter in pixels; must be finite and non-negative.
 		opacity: Marker opacity from 0 to 1.
 		title: Optional plot title.
@@ -333,8 +333,6 @@ def plot_3d_points_interactive(
 		)
 	if backend != "plotly":
 		raise ValueError("backend must be 'plotly' or 'matplotlib'")
-	if voxel_indices is not None or voxel_size is not None:
-		raise ValueError("voxel outlines are supported by the Matplotlib backend only")
 	if output_html is None:
 		raise ValueError("output_html is required for the Plotly backend")
 
@@ -361,6 +359,7 @@ def plot_3d_points_interactive(
 		if not np.isfinite(array).all():
 			raise ValueError("Point coordinates must all be finite")
 		validated_groups.append((label, array))
+	_, voxel_segments = _voxel_wireframe_geometry(voxel_indices, voxel_size)
 
 	if not validated_groups or not any(len(array) for _, array in validated_groups):
 		raise ValueError("At least one point is required")
@@ -399,6 +398,25 @@ def plot_3d_points_interactive(
 				name=label if label is not None else "points",
 				showlegend=label is not None,
 				marker=marker,
+			)
+		)
+	if len(voxel_segments):
+		wireframe_x: list[float | None] = []
+		wireframe_y: list[float | None] = []
+		wireframe_z: list[float | None] = []
+		for segment in voxel_segments:
+			wireframe_x.extend((float(segment[0, 0]), float(segment[1, 0]), None))
+			wireframe_y.extend((float(segment[0, 1]), float(segment[1, 1]), None))
+			wireframe_z.extend((float(segment[0, 2]), float(segment[1, 2]), None))
+		fig.add_trace(
+			go.Scatter3d(
+				x=wireframe_x,
+				y=wireframe_y,
+				z=wireframe_z,
+				mode="lines",
+				name="contact voxels",
+				line={"color": "red", "width": 3},
+				hoverinfo="skip",
 			)
 		)
 
