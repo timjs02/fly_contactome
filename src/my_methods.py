@@ -1,13 +1,9 @@
 from pathlib import Path
-from networkx import neighbors
-import pywavefront
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import logging
-import navis
 import navis.interfaces.neuprint as neu
-import plotly.offline
 from typing import Optional, List
 from scipy.spatial import KDTree, cKDTree
 """ 
