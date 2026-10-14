@@ -205,30 +205,49 @@ def plot_3d_points(
 
 
 def export_voxel_counts(
-	voxel_min_counts: Mapping[tuple[int, int, int], int],
+	voxel_counts: tuple[Mapping[tuple[int, int, int], int], int],
 	output_path: str | Path,
-	resolution: float = 100.0,
+	voxel_size: float,
 ) -> Path:
-	"""Write voxel contact counts as a CSV or TSV table.
+	"""Write voxel corner coordinates, per-voxel counts, and the total score.
 
-	The table contains integer voxel indices, voxel-center coordinates in the
-	same units as ``resolution``, and the minimum vertex count for each voxel.
-	A compact timestamp is inserted before the file extension.
+	Each voxel is represented by the coordinates of its lower corner, calculated
+	from its integer indices and ``voxel_size``. The final row contains the total
+	score returned by ``count_contact_vertices_by_voxel``.
 
 	Args:
-		voxel_min_counts: Sparse mapping returned by
-			``NeuronMethods.count_contact_vertices_by_voxel``.
+		voxel_counts: The ``(voxel_min_counts, total_score)`` result returned by
+			``count_contact_vertices_by_voxel``.
 		output_path: Base destination with a ``.csv`` or ``.tsv`` suffix.
-		resolution: Cubic voxel side length used to calculate voxel centers, in native coordinate units.
+		voxel_size: Cubic voxel side length in the same native coordinate units as
+			the mesh vertices.
 
 	Returns:
 		The path to the written table.
 
 	Raises:
-		ValueError: If the path suffix, resolution, voxel indices, or counts are invalid.
+		ValueError: If the result, path suffix, voxel size, indices, or counts are invalid.
 	"""
+	if not isinstance(voxel_counts, tuple) or len(voxel_counts) != 2:
+		raise ValueError("voxel_counts must be a (voxel_min_counts, total_score) pair")
+	voxel_min_counts, total_score = voxel_counts
 	if not isinstance(voxel_min_counts, Mapping):
 		raise ValueError("voxel_min_counts must be a mapping of voxel indices to counts")
+	if (
+		isinstance(total_score, (bool, np.bool_))
+		or not isinstance(total_score, (int, np.integer))
+		or total_score < 0
+	):
+		raise ValueError("total_score must be a non-negative integer")
+	if isinstance(voxel_size, (bool, np.bool_)):
+		raise ValueError("voxel_size must be finite and strictly positive")
+	try:
+		voxel_size = float(voxel_size)
+	except (TypeError, ValueError) as error:
+		raise ValueError("voxel_size must be finite and strictly positive") from error
+	if not np.isfinite(voxel_size) or voxel_size <= 0:
+		raise ValueError("voxel_size must be finite and strictly positive")
+
 	path = Path(output_path)
 	if path.suffix.lower() == ".csv":
 		delimiter = ","
@@ -237,13 +256,6 @@ def export_voxel_counts(
 	else:
 		raise ValueError("output_path must have a .csv or .tsv suffix")
 	path = _timestamped_path(path)
-
-	try:
-		resolution = float(resolution)
-	except (TypeError, ValueError) as error:
-		raise ValueError("resolution must be finite and strictly positive") from error
-	if not np.isfinite(resolution) or resolution <= 0:
-		raise ValueError("resolution must be finite and strictly positive")
 
 	rows = []
 	for voxel, count in voxel_min_counts.items():
@@ -258,18 +270,25 @@ def export_voxel_counts(
 		i, j, k = (int(index) for index in voxel)
 		rows.append(
 			{
-				"voxel_i": i,
-				"voxel_j": j,
-				"voxel_k": k,
-				"x": (i + 0.5) * resolution,
-				"y": (j + 0.5) * resolution,
-				"z": (k + 0.5) * resolution,
+				"x": i * voxel_size,
+				"y": j * voxel_size,
+				"z": k * voxel_size,
 				"min_vertex_count": int(count),
+				"total_score": "",
 			}
 		)
+	rows.append(
+		{
+			"x": "",
+			"y": "",
+			"z": "",
+			"min_vertex_count": "",
+			"total_score": int(total_score),
+		}
+	)
 
 	path.parent.mkdir(parents=True, exist_ok=True)
-	fieldnames = ("voxel_i", "voxel_j", "voxel_k", "x", "y", "z", "min_vertex_count")
+	fieldnames = ("x", "y", "z", "min_vertex_count", "total_score")
 	with path.open("w", newline="", encoding="utf-8") as handle:
 		writer = csv.DictWriter(handle, fieldnames=fieldnames, delimiter=delimiter)
 		writer.writeheader()
