@@ -14,8 +14,8 @@
 		],
 		"python.analysis.autoIndent": true,
 		"python-envs.workspaceSearchPaths": [
-			"../.flenv",
-			"../*.flyenv"
+			"./.flyenv/",
+			"./*.flyenv/"
 		]
 	}
 }
