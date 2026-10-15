@@ -2,5 +2,5 @@
 /.flyenv
 /.pytest_cache
 /.vscode
-.code-workspace
+*.code-workspace
 *__pycache__

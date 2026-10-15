@@ -16,6 +16,7 @@
 		"python-envs.workspaceSearchPaths": [
 			"../.flenv",
 			"../*.flyenv"
-		]
+		],
+		"python.defaultInterpreterPath": "${workspaceFolder}/.flyenv/bin/python"
 	}
 }
