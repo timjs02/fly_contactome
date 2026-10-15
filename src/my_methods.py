@@ -149,15 +149,6 @@ class NeuronProcessing:
         return near_a, near_b
 
 
-    # revise
-        """idea:
-        Voxel contact proxy: navis.voxelize is relevant: 
-        it can voxelize mesh vertices and optionally store per-voxel point counts 
-        with counts=True. It is not a drop-in replacement for your shared-voxel/minimum-count score. 
-        To compare two outputs, voxelize them at the same pitch and with common bounds/grid alignment, 
-        then combine their counts. Navis’s voxelization counts sampled vertices; 
-        it does not turn your score into a calibrated contact area.
-        """
     def count_contact_vertices_by_voxel(
         self,
         nearby_vertices: tuple[np.ndarray, np.ndarray],
