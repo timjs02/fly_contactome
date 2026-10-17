@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import logging
 import navis.interfaces.neuprint as neu
 from typing import Optional, List
-from scipy.spatial import KDTree, cKDTree
+from scipy.spatial import KDTree
 """ 
 Conceptual overview:
     We have a neuron with annotations. One value is the bodyId, a unique identifier for the neuron. 
@@ -19,7 +19,7 @@ Conceptual overview:
 
 class NeuronProcessing:
     def __init__(self, resolution: float = 8.0) -> None:
-        self.resolution = resolution # voxel resolution [nm], default 8 nm x 8 nm x 8 nm per coordinate unit
+        self.base_res = self.base_res # baseline voxel resolution [nm] given by data, default 8 nm x 8 nm x 8 nm per coordinate unit
         
     def get_neuprint_annotations(self, client: neu.Client, criteria: str) -> pd.DataFrame:
         """
@@ -82,7 +82,7 @@ class NeuronProcessing:
         Returns:
             float: The corresponding value in native units.
         """
-        return real_units / self.resolution
+        return real_units / self.base_res
 
     def adjacent_vertices(
         self,
