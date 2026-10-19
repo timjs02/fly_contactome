@@ -18,8 +18,8 @@ Conceptual overview:
 """
 
 class NeuronProcessing:
-    def __init__(self, resolution: float = 8.0) -> None:
-        self.base_res = self.base_res # baseline voxel resolution [nm] given by data, default 8 nm x 8 nm x 8 nm per coordinate unit
+    def __init__(self, base_res: float = 8.0) -> None:
+        self.base_res = base_res # baseline voxel resolution [nm] given by data, default 8 nm x 8 nm x 8 nm per coordinate unit
         
     def get_neuprint_annotations(self, client: neu.Client, criteria: str) -> pd.DataFrame:
         """
