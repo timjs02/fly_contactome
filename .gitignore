@@ -2,6 +2,8 @@
 /.flyenv
 /.pytest_cache
 /.vscode
-*.code-workspace
+fly_contactome.code-workspace
 *__pycache__
 token.txt
+*.obj
+pyrefly.toml
