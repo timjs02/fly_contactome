@@ -207,18 +207,24 @@ def plot_3d_points(
 def export_voxel_counts(
 	voxel_counts: tuple[Mapping[tuple[int, int, int], int], int],
 	output_path: str | Path,
+	*,
+	adjacent_vertices: tuple[np.ndarray, np.ndarray],
+	neuron_ids: tuple[int, int],
 	voxel_size: float,
 ) -> Path:
-	"""Write voxel corner coordinates, per-voxel counts, and the total score.
+	"""Export adjacent vertices, voxel counts, and the total score for a pair.
 
-	Each voxel is represented by the coordinates of its lower corner, calculated
-	from its integer indices and ``voxel_size``. The final row contains the total
-	score returned by ``count_contact_vertices_by_voxel``.
+	Rows are tagged as adjacent vertices, voxel counts, or the total-score
+	summary. Voxel coordinates mark each voxel's lower corner, calculated from
+	its integer indices and ``voxel_size``.
 
 	Args:
 		voxel_counts: The ``(voxel_min_counts, total_score)`` result returned by
 			``count_contact_vertices_by_voxel``.
 		output_path: Base destination with a ``.csv`` or ``.tsv`` suffix.
+		adjacent_vertices: Vertices selected for each neuron, in the same order
+			as ``neuron_ids``.
+		neuron_ids: The two body IDs identifying the compared neurons.
 		voxel_size: Cubic voxel side length in the same native coordinate units as
 			the mesh vertices.
 
@@ -226,13 +232,27 @@ def export_voxel_counts(
 		The path to the written table.
 
 	Raises:
-		ValueError: If the result, path suffix, voxel size, indices, or counts are invalid.
+		ValueError: If the result, pair data, path suffix, voxel size, indices,
+			or counts are invalid.
 	"""
 	if not isinstance(voxel_counts, tuple) or len(voxel_counts) != 2:
 		raise ValueError("voxel_counts must be a (voxel_min_counts, total_score) pair")
 	voxel_min_counts, total_score = voxel_counts
 	if not isinstance(voxel_min_counts, Mapping):
 		raise ValueError("voxel_min_counts must be a mapping of voxel indices to counts")
+	if not isinstance(adjacent_vertices, tuple) or len(adjacent_vertices) != 2:
+		raise ValueError("adjacent_vertices must be a pair of point arrays")
+	if (
+		not isinstance(neuron_ids, tuple)
+		or len(neuron_ids) != 2
+		or any(
+			isinstance(body_id, (bool, np.bool_))
+			or not isinstance(body_id, (int, np.integer))
+			or body_id < 0
+			for body_id in neuron_ids
+		)
+	):
+		raise ValueError("neuron_ids must be a pair of non-negative integer body IDs")
 	if (
 		isinstance(total_score, (bool, np.bool_))
 		or not isinstance(total_score, (int, np.integer))
@@ -248,6 +268,18 @@ def export_voxel_counts(
 	if not np.isfinite(voxel_size) or voxel_size <= 0:
 		raise ValueError("voxel_size must be finite and strictly positive")
 
+	point_arrays = []
+	for name, points in zip(("vertices_a", "vertices_b"), adjacent_vertices):
+		try:
+			array = np.asarray(points, dtype=float)
+		except (TypeError, ValueError) as error:
+			raise ValueError(f"{name} must be a numeric point array") from error
+		if array.ndim != 2 or array.shape[1] != 3:
+			raise ValueError(f"{name} must have shape (n_vertices, 3)")
+		if not np.isfinite(array).all():
+			raise ValueError(f"{name} must contain only finite coordinates")
+		point_arrays.append(array)
+
 	path = Path(output_path)
 	if path.suffix.lower() == ".csv":
 		delimiter = ","
@@ -258,6 +290,26 @@ def export_voxel_counts(
 	path = _timestamped_path(path)
 
 	rows = []
+	body_id_a, body_id_b = (int(body_id) for body_id in neuron_ids)
+	for body_id, points in zip(neuron_ids, point_arrays):
+		for point in points:
+			rows.append(
+				{
+					"record_type": "adjacent_vertex",
+					"neuron_a_body_id": body_id_a,
+					"neuron_b_body_id": body_id_b,
+					"vertex_body_id": int(body_id),
+					"vertex_x": float(point[0]),
+					"vertex_y": float(point[1]),
+					"vertex_z": float(point[2]),
+					"voxel_corner_x": "",
+					"voxel_corner_y": "",
+					"voxel_corner_z": "",
+					"min_vertex_count": "",
+					"total_score": "",
+				}
+			)
+
 	for voxel, count in voxel_min_counts.items():
 		if (
 			not isinstance(voxel, tuple)
@@ -270,25 +322,52 @@ def export_voxel_counts(
 		i, j, k = (int(index) for index in voxel)
 		rows.append(
 			{
-				"x": i * voxel_size,
-				"y": j * voxel_size,
-				"z": k * voxel_size,
+				"record_type": "voxel",
+				"neuron_a_body_id": body_id_a,
+				"neuron_b_body_id": body_id_b,
+				"vertex_body_id": "",
+				"vertex_x": "",
+				"vertex_y": "",
+				"vertex_z": "",
+				"voxel_corner_x": i * voxel_size,
+				"voxel_corner_y": j * voxel_size,
+				"voxel_corner_z": k * voxel_size,
 				"min_vertex_count": int(count),
 				"total_score": "",
 			}
 		)
 	rows.append(
 		{
-			"x": "",
-			"y": "",
-			"z": "",
+			"record_type": "summary",
+			"neuron_a_body_id": body_id_a,
+			"neuron_b_body_id": body_id_b,
+			"vertex_body_id": "",
+			"vertex_x": "",
+			"vertex_y": "",
+			"vertex_z": "",
+			"voxel_corner_x": "",
+			"voxel_corner_y": "",
+			"voxel_corner_z": "",
 			"min_vertex_count": "",
 			"total_score": int(total_score),
 		}
 	)
 
 	path.parent.mkdir(parents=True, exist_ok=True)
-	fieldnames = ("x", "y", "z", "min_vertex_count", "total_score")
+	fieldnames = (
+		"record_type",
+		"neuron_a_body_id",
+		"neuron_b_body_id",
+		"vertex_body_id",
+		"vertex_x",
+		"vertex_y",
+		"vertex_z",
+		"voxel_corner_x",
+		"voxel_corner_y",
+		"voxel_corner_z",
+		"min_vertex_count",
+		"total_score",
+	)
 	with path.open("w", newline="", encoding="utf-8") as handle:
 		writer = csv.DictWriter(handle, fieldnames=fieldnames, delimiter=delimiter)
 		writer.writeheader()

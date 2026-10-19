@@ -17,7 +17,7 @@ CONTACTOME_DIR = Path(__file__).resolve().parents[1]
 if str(CONTACTOME_DIR) not in sys.path:
     sys.path.insert(0, str(CONTACTOME_DIR))
 
-from visual import export_voxel_counts, plot_3d_points, plot_3d_points_interactive
+from postproc import export_voxel_counts, plot_3d_points, plot_3d_points_interactive
 
 
 def test_plot_3d_points_returns_figure_and_plots_single_array():
@@ -153,8 +153,18 @@ def test_plot_3d_points_rejects_invalid_voxel_overlay(voxel_indices, voxel_size)
 def test_export_voxel_counts_writes_corner_coordinates_counts_and_total(tmp_path, suffix, delimiter):
     output_path = tmp_path / f"counts{suffix}"
     voxel_counts = ({(-1, 0, 2): 3, (0, 1, -1): 1}, 9)
+    adjacent_vertices = (
+        np.array([[10.0, 11.0, 12.0], [13.0, 14.0, 15.0]]),
+        np.array([[21.0, 22.0, 23.0]]),
+    )
 
-    result_path = export_voxel_counts(voxel_counts, output_path, voxel_size=100.0)
+    result_path = export_voxel_counts(
+        voxel_counts,
+        output_path,
+        adjacent_vertices=adjacent_vertices,
+        neuron_ids=(61997, 117461),
+        voxel_size=100.0,
+    )
 
     assert result_path.parent == output_path.parent
     assert re.fullmatch(rf"counts_\d{{8}}_\d{{6}}_\d{{6}}{suffix}", result_path.name)
@@ -162,52 +172,76 @@ def test_export_voxel_counts_writes_corner_coordinates_counts_and_total(tmp_path
     with result_path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle, delimiter=delimiter))
     assert list(rows[0]) == [
-        "x", "y", "z", "min_vertex_count", "total_score"
+        "record_type", "neuron_a_body_id", "neuron_b_body_id", "vertex_body_id",
+        "vertex_x", "vertex_y", "vertex_z", "voxel_corner_x", "voxel_corner_y",
+        "voxel_corner_z", "min_vertex_count", "total_score",
     ]
-    assert rows == [
-        {
-            "x": "-100.0", "y": "0.0", "z": "200.0",
-            "min_vertex_count": "3", "total_score": "",
-        },
-        {
-            "x": "0.0", "y": "100.0", "z": "-100.0",
-            "min_vertex_count": "1", "total_score": "",
-        },
-        {
-            "x": "", "y": "", "z": "", "min_vertex_count": "", "total_score": "9",
-        },
+    assert [row["record_type"] for row in rows] == [
+        "adjacent_vertex", "adjacent_vertex", "adjacent_vertex", "voxel", "voxel", "summary"
     ]
+    assert [(row["neuron_a_body_id"], row["neuron_b_body_id"]) for row in rows] == [
+        ("61997", "117461")
+    ] * 6
+    assert [
+        (row["vertex_body_id"], row["vertex_x"], row["vertex_y"], row["vertex_z"])
+        for row in rows[:3]
+    ] == [
+        ("61997", "10.0", "11.0", "12.0"),
+        ("61997", "13.0", "14.0", "15.0"),
+        ("117461", "21.0", "22.0", "23.0"),
+    ]
+    assert [
+        (row["voxel_corner_x"], row["voxel_corner_y"], row["voxel_corner_z"], row["min_vertex_count"])
+        for row in rows[3:5]
+    ] == [("-100.0", "0.0", "200.0", "3"), ("0.0", "100.0", "-100.0", "1")]
+    assert rows[-1]["total_score"] == "9"
 
 
 def test_export_voxel_counts_writes_summary_for_empty_mapping(tmp_path):
     output_path = tmp_path / "empty.csv"
 
-    result_path = export_voxel_counts(({}, 0), output_path, voxel_size=100.0)
+    result_path = export_voxel_counts(
+        ({}, 0),
+        output_path,
+        adjacent_vertices=(np.empty((0, 3)), np.empty((0, 3))),
+        neuron_ids=(1, 2),
+        voxel_size=100.0,
+    )
 
     assert re.fullmatch(r"empty_\d{8}_\d{6}_\d{6}\.csv", result_path.name)
     with result_path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
-    assert list(rows[0]) == ["x", "y", "z", "min_vertex_count", "total_score"]
-    assert rows == [{"x": "", "y": "", "z": "", "min_vertex_count": "", "total_score": "0"}]
+    assert [row["record_type"] for row in rows] == ["summary"]
+    assert rows[0]["total_score"] == "0"
 
 
 @pytest.mark.parametrize(
-    ("voxel_counts", "output_path", "voxel_size"),
+    ("voxel_counts", "adjacent_vertices", "neuron_ids", "output_path", "voxel_size"),
     [
-        (({}, 0), "counts.txt", 100.0),
-        (({}, 0), "counts.csv", 0.0),
-        (({}, 0), "counts.csv", np.inf),
-        ([], "counts.csv", 100.0),
-        (([], 0), "counts.csv", 100.0),
-        (({(0, 0): 1}, 1), "counts.csv", 100.0),
-        (({(0, 0, 0): 0}, 0), "counts.csv", 100.0),
-        (({}, -1), "counts.csv", 100.0),
-        (({}, 1.5), "counts.csv", 100.0),
+        (({}, 0), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.txt", 100.0),
+        (({}, 0), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 0.0),
+        (({}, 0), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", np.inf),
+        ([], (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (([], 0), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (({(0, 0): 1}, 1), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (({(0, 0, 0): 0}, 0), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (({}, -1), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (({}, 1.5), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (({}, 0), (np.array([1.0, 2.0, 3.0]), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (({}, 0), (np.empty((0, 3)), np.empty((0, 3))), (1,), "counts.csv", 100.0),
     ],
 )
-def test_export_voxel_counts_rejects_invalid_arguments(tmp_path, voxel_counts, output_path, voxel_size):
+def test_export_voxel_counts_rejects_invalid_arguments(
+    tmp_path, voxel_counts, adjacent_vertices, neuron_ids, output_path, voxel_size
+):
     with pytest.raises(ValueError):
-        export_voxel_counts(voxel_counts, tmp_path / output_path, voxel_size=voxel_size)
+        export_voxel_counts(
+            voxel_counts,
+            tmp_path / output_path,
+            adjacent_vertices=adjacent_vertices,
+            neuron_ids=neuron_ids,
+            voxel_size=voxel_size,
+        )
 
 
 def test_plot_3d_points_interactive_saves_labeled_plotly_html(tmp_path):
