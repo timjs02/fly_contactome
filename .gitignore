@@ -7,3 +7,4 @@ fly_contactome.code-workspace
 token.txt
 *.obj
 pyrefly.toml
+data/run2.0/Mi1_comp/*.csv
