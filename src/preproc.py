@@ -4,36 +4,10 @@ from typing import Optional, List, Union
 from pathlib import Path
 import logging
 import json
-
-try:
-    import asyncssh
-except ImportError:
-    asyncssh = None
+import os
+import asyncssh
 
 logging.basicConfig(level=logging.INFO)
-def load_mesh(self, file_obj_path: str) -> pd.DataFrame:
-    """Load the first mesh in an OBJ file and return its vertex coordinates.
-
-    Args:
-        self: The instance associated with this helper; it is not used directly.
-        file_obj_path: Path to the Wavefront OBJ file to load.
-
-    Returns:
-        A pandas DataFrame with one row per vertex and ``x``, ``y``, and ``z``
-        columns containing the vertex coordinates.
-    """
-    # Parse the OBJ file and select its first mesh object.
-    scene = pywavefront.Wavefront(file_obj_path, collect_faces=True)
-    mesh = scene.mesh_list[0] # First mesh; mesh_list is a list of meshes.
-
-    # Group the flat vertex coordinates into rows and label each axis.
-    verts = mesh.vertices # flat list: [x0,y0,z0, x1,y1,z1, ...]
-    verts_arr = [[verts[i], verts[i + 1], verts[i + 2]] for i in range(0, len(verts), 3)]
-    verts_df = pd.DataFrame(verts_arr, columns=["x", "y", "z"])
-
-    # Faces (triangulated if collect_faces=True)
-    faces_df = pd.DataFrame({"face_vertices": mesh.faces})
-    return verts_df
 
 def load_dataset(
     path: str | Path,
@@ -58,8 +32,9 @@ def load_dataset(
 
     Returns:
         A DataFrame containing the loaded data after optional renaming and
-        cleanup. ``bodyId`` and complete ``x``, ``y``, ``z`` coordinates are
-        normalized when those canonical columns are present.
+        cleanup. ``bodyId`` values are coerced to integers and rows with
+        missing values in ``nan_check_columns`` are dropped when that
+        argument is given.
     """
     # Resolve and validate the input path before selecting a reader.
     data_path = Path(path)
@@ -249,7 +224,6 @@ async def fetch_mesh_via_sftp(
 
                 for body_id in body_ids:
                     # Build matching remote/local OBJ paths and transfer the mesh.
-                    body_id = int(body_id)
                     filename = f"{body_id}.obj"
                     remote_path = f"{remote_root}/{neuron_type}/{filename}"
                     local_path = type_directory / filename
@@ -257,6 +231,94 @@ async def fetch_mesh_via_sftp(
 
                     # Keep the downloaded path indexed by its neuron type and ID.
                     downloads[neuron_type][body_id] = str(local_path)
+
+    # Return the paths only after all requested files have downloaded.
+    return downloads
+
+async def fetch_via_sftp(
+    paths: list[str] | list[Path],
+    local_root: str | Path,
+    host: str,
+    username: str,
+    password: str,
+    port: int = 22,
+    known_hosts: str | Path | None = None,
+) -> dict[str, str]:
+    """Connect by password-authenticated SSH and download remote paths.
+
+    Each entry in ``paths`` is a path on the SFTP server. A remote directory
+    is mirrored under ``local_root`` using the directory's own base name, so
+    ``/data/meshes/L1`` is downloaded as ``local_root/L1``. The subtree is
+    copied recursively, recreating nested files and empty directories; when
+    the destination directory already exists, the remote tree is merged into
+    it instead of being nested inside it. A remote file is saved as
+    ``local_root/<file name>``. Passing an empty ``paths`` list checks the
+    SSH connection only; it does not start an SFTP session or access remote
+    files.
+
+    Args:
+        paths: Remote paths of the files or directories to download.
+        local_root: Local directory under which downloads are stored. It is
+            resolved to an absolute path and created, including any missing
+            parents, before anything is downloaded.
+        host: SFTP server hostname.
+        username: Account name used to authenticate with the server.
+        password: Account password used to authenticate with the server.
+        port: SSH/SFTP server port. Defaults to 22.
+        known_hosts: Optional path to a known-hosts file. When omitted,
+            AsyncSSH uses its default host-key verification settings.
+
+    Returns:
+        A mapping of remote paths to the absolute local paths they were
+        downloaded to. It contains one entry per requested path (file or
+        directory) plus one entry per transferred file, keyed by the remote
+        path as reported by the server. Directories are not reported by the
+        underlying transfer, so empty directories are recreated locally but
+        are not keys in the mapping.
+
+    Raises:
+        TypeError: If ``paths`` is not a list or holds non-``Path`` entries.
+        Connection or transfer errors from AsyncSSH propagate to the caller.
+    """
+    if not isinstance(paths, list):
+        raise TypeError("paths must be a list of pathlib.Path objects")
+    for p in paths:
+        if not isinstance(p, str):
+            raise TypeError(f"paths entries must be pathlib.Path objects; got {type(p).__name__}")
+
+    # Normalize the local destination and prepare the result mapping.
+    local_root_path = Path(local_root).resolve()
+    downloads: dict[str, str] = {}
+
+    def _record_transfer(srcpath: bytes, dstpath: bytes, copied: int, total: int) -> None:
+        """Map each transferred remote file to the local file it landed in."""
+        downloads[os.fsdecode(srcpath)] = os.fsdecode(dstpath)
+
+    # Pass credentials and use an explicit known-hosts file only when supplied.
+    connection_options = {
+        "port": port,
+        "username": username,
+        "password": password,
+    }
+    if known_hosts is not None:
+        connection_options["known_hosts"] = str(known_hosts)
+
+    # Authenticate once; an empty request is a connection-only check.
+    async with asyncssh.connect(host, **connection_options) as connection:
+        if not paths:
+            return downloads
+        # Reuse one SFTP session to download every file or directory
+        async with connection.start_sftp_client() as sftp:
+            local_root_path.mkdir(parents=True, exist_ok=True)
+
+            # Mirror every requested path in a single recursive transfer; the
+            # progress handler records each file as it is copied.
+            await sftp.get(
+                remotepaths=paths,
+                localpath=str(local_root_path),
+                recurse=True,
+                progress_handler=_record_transfer,
+            )
 
     # Return the paths only after all requested files have downloaded.
     return downloads

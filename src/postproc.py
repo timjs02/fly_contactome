@@ -3,6 +3,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
+import logging
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -290,7 +291,7 @@ def export_voxel_counts(
 	path = _timestamped_path(path)
 
 	rows = []
-	body_id_a, body_id_b = (int(body_id) for body_id in neuron_ids)
+	body_id_a, body_id_b = (body_id for body_id in neuron_ids)
 	for body_id, points in zip(neuron_ids, point_arrays):
 		for point in points:
 			rows.append(
@@ -298,7 +299,7 @@ def export_voxel_counts(
 					"record_type": "adjacent_vertex",
 					"neuron_a_body_id": body_id_a,
 					"neuron_b_body_id": body_id_b,
-					"vertex_body_id": int(body_id),
+					"vertex_body_id": body_id,
 					"vertex_x": float(point[0]),
 					"vertex_y": float(point[1]),
 					"vertex_z": float(point[2]),
@@ -319,7 +320,7 @@ def export_voxel_counts(
 			raise ValueError("voxel keys must be three-integer tuples")
 		if isinstance(count, (bool, np.bool_)) or not isinstance(count, (int, np.integer)) or count <= 0:
 			raise ValueError("voxel counts must be positive integers")
-		i, j, k = (int(index) for index in voxel)
+		i, j, k = (index for index in voxel)
 		rows.append(
 			{
 				"record_type": "voxel",
@@ -332,7 +333,7 @@ def export_voxel_counts(
 				"voxel_corner_x": i * voxel_size,
 				"voxel_corner_y": j * voxel_size,
 				"voxel_corner_z": k * voxel_size,
-				"min_vertex_count": int(count),
+				"min_vertex_count": count,
 				"total_score": "",
 			}
 		)
@@ -349,7 +350,7 @@ def export_voxel_counts(
 			"voxel_corner_y": "",
 			"voxel_corner_z": "",
 			"min_vertex_count": "",
-			"total_score": int(total_score),
+			"total_score": total_score,
 		}
 	)
 
@@ -372,6 +373,9 @@ def export_voxel_counts(
 		writer = csv.DictWriter(handle, fieldnames=fieldnames, delimiter=delimiter)
 		writer.writeheader()
 		writer.writerows(rows)
+	
+	logging.info("Exported %s vs %s to %s", body_id_a, body_id_b, path)
+
 	return path
 
 
