@@ -1,3 +1,5 @@
+from email.iterators import body_line_iterator
+from networkx.algorithms.coloring.equitable_coloring import procedure_P
 import argparse
 import asyncio
 from getpass import getpass
@@ -7,6 +9,7 @@ import math
 from pathlib import Path
 import re
 from typing import Sequence
+from navis.interfaces import neuprint as neu
 
 from my_methods import NeuronProcessing
 import preproc
@@ -46,8 +49,8 @@ def compare_mesh_pair(
         resolution_nm=voxel_size_nm,
     )
 
-    safe_type = _safe_filename_part(neuron_type)
-    output_path = Path(output_directory) / safe_type / f"{safe_type}_{body_id_a}_{body_id_b}_contact.csv"
+    #safe_type = _safe_filename_part(neuron_type)
+    output_path = Path(output_directory) / f"{neuron_type}_comp / f"{body_id_a}_{body_id_b}_contact.csv"
     return postproc.export_voxel_counts(
         voxel_counts,
         output_path,
@@ -67,7 +70,7 @@ def compare_downloaded_meshes(
     voxel_size_nm: float = 400.0,
 ) -> list[Path]:
     """Compare all unique pairs while keeping at most two meshes in memory."""
-    ordered_ids = sorted({int(body_id) for body_id in body_ids})
+    ordered_ids = sorted({body_id for body_id in body_ids})
     missing_ids = [body_id for body_id in ordered_ids if body_id not in mesh_paths]
     if missing_ids:
         raise ValueError(f"Downloaded mesh paths missing body IDs: {missing_ids}")
@@ -93,8 +96,39 @@ def compare_downloaded_meshes(
     return exports
 
 def main(argv: Sequence[str] | None = None) -> int:
-
     
+    with open("../data/run2.0/Mi1_body_ids.txt") as fd: body_ids: list[int] = list(map(int, fd.readlines()))
+    # type - mesh mapping
+    ntmap: dict[str, list[int]] = {
+        "Mi1_meshes": body_ids
+    }
+
+    # get meshes 
+    dl = await preproc.fetch_mesh_via_sftp(
+        ntmap,
+        host="160.45.26.160",
+        port=22,
+        username="tim",
+        password=getpass("SFTP password: "),
+        remote_root="/home/emil/data16/connectomics/malecns/neuron_meshes/v1.0",
+        local_root="../tests/meshes"
+        )
+
+
+
+    # neuprint access token path
+    token_path = "../data/token.txt"
+
+    # set up class
+    with open(token_path) as fd: tok = fd.read().strip()
+    ncl = neu.Client(server="https://neuprint.janelia.org", dataset="male-cns:v1.0", token=tok)
+    nc = NeuronProcessing()
+
+    out_local = "../data/run2.0/"
+    nt = "Mi1"
+
+    exports = compare_downloaded_meshes(neuron_type=nt, body_ids= , mesh_paths= processing=nc)
+
     logging.info("Finished: %d pair exports written", len(exports))
     return 0
 
