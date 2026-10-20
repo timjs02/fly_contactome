@@ -1,3 +1,4 @@
+from scipy.spatial import KDTree
 import pandas as pd
 import numpy as np
 from typing import Optional, List, Union
@@ -136,6 +137,32 @@ def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
         raise ValueError(f"No vertices found in OBJ file: {path}")
     return np.asarray(vertices, dtype=float)
 
+def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
+    """
+    saving memory by preloading all meshes given by mesh_paths
+    args:
+        mesh_paths == dict mapping int bodyids to local mesh path strings
+    
+    return:
+        dict mapping of body_id (int) to vertices (np.ndarray)
+    """
+    return {
+        body_id: load_obj_vertices(path) 
+        for body_id, path in mesh_paths.items()
+        }
+
+def preload_meshtrees(mesh_vertices: dict[int, np.ndarray])-> dict[int, KDTree]:
+    """
+    Pre-build KDTrees once per neuron (SciPy KDTree releases the GIL during queries)
+    args:
+        mesh_vertices == dict mapping bodyids to vertices (np.ndarray) 
+    return:
+        dict mapping of body_ids (int) to KDTree objects
+    """
+    return {
+        body_id: KDTree(verts, balanced_tree=True)
+        for body_id, verts in mesh_vertices.items()
+    }
 
 async def fetch_mesh_via_sftp(
     meshes_by_type: dict[str, list[int]],

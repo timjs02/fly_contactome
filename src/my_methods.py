@@ -6,16 +6,7 @@ import logging
 import navis.interfaces.neuprint as neu
 from typing import Optional, List
 from scipy.spatial import KDTree
-""" 
-Conceptual overview:
-    We have a neuron with annotations. One value is the bodyId, a unique identifier for the neuron. 
-    We also have a mesh representation of the neuron, which is a 3D model that can be used to visualize the neuron in space. 
-    The mesh is typically stored in an .obj file format, which contains the vertices and faces of the 3D model.
-    These obj files contain as names the bodyId of the neuron, so we can use this to link the mesh to the neuron annotations.
-    
-    Idea:
-    Get neuron soma locations, find nearby neurons, via distance 
-"""
+
 
 class NeuronProcessing:
     def __init__(self, base_res: float = 8.0) -> None:
@@ -52,7 +43,6 @@ class NeuronProcessing:
             return f"No annotation found for bodyId {bodyId}"
         else:
             return row["type"].iloc[0]
-
 
     def get_neurons_bytype(self, neuron_type: str, dataset: pd.DataFrame) -> pd.DataFrame:
         """
@@ -148,7 +138,6 @@ class NeuronProcessing:
         near_b = vertices_b[np.isfinite(distance_b)]
         return near_a, near_b
 
-
     def count_contact_vertices_by_voxel(
         self,
         nearby_vertices: tuple[np.ndarray, np.ndarray],
@@ -158,7 +147,7 @@ class NeuronProcessing:
 
         Each input point cloud is binned independently into cubic voxels
         anchored at coordinate origin. For every voxel occupied by both
-        clouds, the result stores the smaller of their two vertex counts.
+        clouds, the result stores the smaller of their two vertex counts for that voxel.
         The sum is a vertex-count proxy, not a calibrated contact area; it is
         sensitive to mesh sampling density.
 
