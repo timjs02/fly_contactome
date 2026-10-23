@@ -1,18 +1,25 @@
+from unittest import result
 import numpy as np
 from itertools import combinations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from scipy.spatial import KDTree
 from pathlib import Path
+import time
+import pandas as pd
+
 
 import preproc
 from my_methods import NeuronProcessing
 
+t0 = time.time()
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 # -------------------------------------------------------------------------
 # STEP 1: Preload All Meshes & Precompute Geometric Structures Once
 # -------------------------------------------------------------------------
 print("Loading all meshes into RAM...")
-mesh_dir = Path("../data/run2.0/Mi1_meshes/")
+mesh_dir = PROJECT_ROOT / "data/run2.0/Mi1_meshes"
 mesh_paths = {
     int(f.stem): str(f.resolve())
     for f in mesh_dir.glob("*.obj")
@@ -60,21 +67,15 @@ def compare_pair_in_memory(
     body_id_a: int,
     body_id_b: int,
     processing: NeuronProcessing,
-    threshold_nm: float,
+    threshold_native: float,
     voxel_size_nm: float,
 ) -> tuple[int, int, int]:
-    threshold_native = processing.get_native_units(threshold_nm)
-
-    # 1. AABB Rejection (Nanosecond check: eliminates ~90-95% of pairs)
-    if not boxes_overlap(mesh_bounds[body_id_a], mesh_bounds[body_id_b], threshold_native):
-        return (body_id_a, body_id_b, 0)
-
+    # (AABB check removed here because it was already validated in candidate_pairs)
     verts_a = mesh_vertices[body_id_a]
     verts_b = mesh_vertices[body_id_b]
     tree_a = mesh_trees[body_id_a]
     tree_b = mesh_trees[body_id_b]
 
-    # 2. Dual KD-Tree Query (C++ executes in parallel; GIL released)
     dist_a, _ = tree_b.query(verts_a, k=1, distance_upper_bound=threshold_native)
     near_a = verts_a[np.isfinite(dist_a)]
     if len(near_a) == 0:
@@ -85,12 +86,12 @@ def compare_pair_in_memory(
     if len(near_b) == 0:
         return (body_id_a, body_id_b, 0)
 
-    # 3. Voxel Binning on Contacting Vertices
     _, total_score = processing.count_contact_vertices_by_voxel(
         (near_a, near_b),
         resolution_nm=voxel_size_nm,
     )
     return (body_id_a, body_id_b, total_score)
+
 
 # -------------------------------------------------------------------------
 # STEP 3: Multi-Threshold Evaluation Runner
@@ -98,34 +99,131 @@ def compare_pair_in_memory(
 threshold_candidates = [25.0, 50.0, 75.0, 100.0]  # in nm
 voxel_size_nm = 400.0
 all_pairs = list(combinations(sorted(mesh_paths.keys()), 2))
+nc = NeuronProcessing()
 
-sweep_summary = {}
+all_contact_records: list[dict] = []
+
+print(f"\nTotal potential pairwise combinations: {len(all_pairs):,}")
 
 for thresh_nm in threshold_candidates:
-    print(f"\nEvaluating distance threshold: {thresh_nm} nm...")
-    interacting_pairs = []
-    
+    threshold_native = nc.get_native_units(thresh_nm)
+
+    # Pre-filter candidate pairs on the main thread (avoids 1.5M dead Future objects)
+    candidate_pairs = [
+        (id_a, id_b)
+        for id_a, id_b in all_pairs
+        if boxes_overlap(mesh_bounds[id_a], mesh_bounds[id_b], threshold_native)
+    ]
+    print(
+        f"\n[Threshold: {thresh_nm} nm] "
+        f"AABB pruned {len(all_pairs) - len(candidate_pairs):,} pairs. "
+        f"Querying {len(candidate_pairs):,} candidates across threads..."
+    )
+
+    contact_count = 0
     with ThreadPoolExecutor(max_workers=8) as pool:
         futures = [
             pool.submit(
                 compare_pair_in_memory,
                 id_a,
                 id_b,
-                NeuronProcessing(),
-                threshold_nm=thresh_nm,
+                nc,
+                threshold_native=threshold_native,
                 voxel_size_nm=voxel_size_nm,
             )
-            for id_a, id_b in all_pairs
+            for id_a, id_b in candidate_pairs
         ]
-        
+
         for future in as_completed(futures):
             body_a, body_b, score = future.result()
             if score > 0:
-                interacting_pairs.append((body_a, body_b, score))
-                
-    total_contact_score = sum(score for _, _, score in interacting_pairs)
-    sweep_summary[thresh_nm] = {
-        "num_interacting_pairs": len(interacting_pairs),
-        "total_score_sum": total_contact_score,
-    }
-    print(f"Results for {thresh_nm} nm: {len(interacting_pairs)} contacting pairs, Total Score Sum: {total_contact_score}")
+                contact_count += 1
+                all_contact_records.append(
+                    {
+                        "threshold_nm": thresh_nm,
+                        "body_id_a": body_a,
+                        "body_id_b": body_b,
+                        "score": score,
+                    }
+                )
+
+    print(f"  -> Found {contact_count:,} contacting pairs.")
+
+# -------------------------------------------------------------------------
+# STEP 4: Distribution Metrics via pandas .describe() & Export
+# -------------------------------------------------------------------------
+# Define output export directory
+export_dir = mesh_dir.parent / "exports"
+export_dir.mkdir(parents=True, exist_ok=True)
+
+if all_contact_records:
+    df_pairs = pd.DataFrame(all_contact_records)
+
+    # 1. Compute parametric & non-parametric distribution statistics
+    stats_df = df_pairs.groupby("threshold_nm")["score"].describe()
+
+    # 2. Append additional distribution metrics (total sum and IQR)
+    stats_df["total_score"] = df_pairs.groupby("threshold_nm")["score"].sum()
+    stats_df["iqr"] = stats_df["75%"] - stats_df["25%"]
+
+    # 3. Clean up column names and index for reporting
+    stats_df = stats_df.reset_index().rename(
+        columns={
+            "threshold_nm": "threshold_nm",
+            "count": "contacting_pairs",
+            "mean": "mean_score",
+            "std": "std_score",
+            "min": "min_score",
+            "25%": "q25_score",
+            "50%": "median_score",
+            "75%": "q75_score",
+            "max": "max_score",
+            "total_score": "total_score_sum",
+            "iqr": "iqr_score",
+        }
+    )
+
+    # Reorder columns logically: sample size -> totals -> central tendencies -> quartiles -> spread
+    column_order = [
+        "threshold_nm",
+        "contacting_pairs",
+        "total_score_sum",
+        "mean_score",
+        "std_score",
+        "median_score",
+        "iqr_score",
+        "min_score",
+        "q25_score",
+        "q75_score",
+        "max_score",
+    ]
+    stats_df = stats_df[column_order]
+
+    # Convert integer counts for clean display
+    stats_df["contacting_pairs"] = stats_df["contacting_pairs"].astype(int)
+    stats_df["total_score_sum"] = stats_df["total_score_sum"].astype(int)
+
+    # 4. Export artifacts to disk
+    summary_csv_path = export_dir / "threshold_sweep_summary.csv"
+    pairs_csv_path = export_dir / "all_contacting_pairs.csv"
+
+    stats_df.to_csv(summary_csv_path, index=False)
+    df_pairs.to_csv(pairs_csv_path, index=False)
+
+    print("\n" + "=" * 90)
+    print("THRESHOLD SWEEP DISTRIBUTION SUMMARY")
+    print("=" * 90)
+    pd.set_option("display.max_columns", None)
+    pd.set_option("display.width", 1000)
+    print(stats_df.to_string(index=False))
+    print("=" * 90)
+    print(f"Summary table exported to: {summary_csv_path}")
+    print(f"Raw contact records exported to: {pairs_csv_path}")
+
+else:
+    print("\nNo contact pairs detected across the evaluated thresholds.")
+
+
+    
+t1 = time.time()
+print(f"{t1-t0} s total execution time")
