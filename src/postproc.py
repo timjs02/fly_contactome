@@ -1,0 +1,537 @@
+import csv
+from collections.abc import Mapping, Sequence
+from datetime import datetime
+from pathlib import Path
+from typing import Any, cast
+import logging
+
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
+from mpl_toolkits.mplot3d.art3d import Line3DCollection
+from mpl_toolkits.mplot3d.axes3d import Axes3D
+import plotly.graph_objects as go
+
+
+def _timestamped_path(path: str | Path) -> Path:
+	path = Path(path)
+	timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+	return path.with_name(f"{path.stem}_{timestamp}{path.suffix}")
+
+
+def _voxel_wireframe_geometry(
+	voxel_indices: np.ndarray | None,
+	voxel_size: float | None,
+) -> tuple[np.ndarray, np.ndarray]:
+	"""Return cube corners and wireframe segments for origin-aligned voxels."""
+	if voxel_indices is None:
+		if voxel_size is not None:
+			raise ValueError("voxel_indices are required when voxel_size is provided")
+		return np.empty((0, 3)), np.empty((0, 2, 3))
+	if voxel_size is None:
+		raise ValueError("voxel_size is required when voxel_indices are provided")
+
+	try:
+		voxel_size = float(voxel_size)
+	except (TypeError, ValueError) as error:
+		raise ValueError("voxel_size must be finite and strictly positive") from error
+	if not np.isfinite(voxel_size) or voxel_size <= 0:
+		raise ValueError("voxel_size must be finite and strictly positive")
+
+	try:
+		indices = np.asarray(voxel_indices, dtype=float)
+	except (TypeError, ValueError) as error:
+		raise ValueError("voxel_indices must be an integer point array") from error
+	if indices.size == 0:
+		indices = indices.reshape(0, 3)
+	if indices.ndim != 2 or indices.shape[1] != 3:
+		raise ValueError("voxel_indices must have shape (n_voxels, 3)")
+	if not np.isfinite(indices).all() or not np.equal(indices, np.floor(indices)).all():
+		raise ValueError("voxel_indices must contain finite integer coordinates")
+
+	corner_offsets = np.array(
+		[
+			[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
+			[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1],
+		],
+		dtype=float,
+	)
+	edge_indices = np.array(
+		[
+			[0, 1], [1, 2], [2, 3], [3, 0],
+			[4, 5], [5, 6], [6, 7], [7, 4],
+			[0, 4], [1, 5], [2, 6], [3, 7],
+		],
+		dtype=int,
+	)
+
+	voxel_corners = indices[:, None, :] * voxel_size + corner_offsets[None, :, :] * voxel_size
+	segments = voxel_corners[:, edge_indices, :].reshape(-1, 2, 3)
+	return voxel_corners.reshape(-1, 3), segments
+
+
+def plot_3d_points(
+	points: np.ndarray | Mapping[str, np.ndarray],
+	*,
+	ax: Axes3D | None = None,
+	colors: str | Sequence[str] | Mapping[str, str] | None = None,
+	voxel_indices: np.ndarray | None = None,
+	voxel_size: float | None = None,
+	point_size: float = 1.0,
+	alpha: float = 0.8,
+	title: str | None = None,
+	axis_labels: Sequence[str] = ("X", "Y", "Z"),
+	equal_aspect: bool = True,
+	elev: float = 30,
+	azim: float = -60,
+) -> tuple[Figure, Axes3D]:
+	"""Plot one 3D point cloud or multiple labeled point clouds.
+
+	Each point cloud must be a finite numeric array with shape ``(n, 3)``.
+	``colors`` may be one color, a color sequence in group order, or a mapping
+	from group labels to colors. Unspecified group colors use Matplotlib's
+	default color cycle. Empty groups are allowed, but at least one point
+	across all groups is required.
+
+	Args:
+		points: An ``(n, 3)`` array, or a mapping of labels to such arrays.
+		ax: Existing Matplotlib 3D axes to draw on; otherwise create a figure.
+		colors: Optional color or per-group colors.
+		voxel_indices: Optional ``(n, 3)`` integer voxel indices to outline in red.
+		voxel_size: Side length of each voxel in the same coordinate units as points.
+		point_size: Marker area in points squared; must be finite and non-negative.
+		alpha: Marker opacity from 0 to 1.
+		title: Optional axes title.
+		axis_labels: Labels for the x, y, and z axes.
+		equal_aspect: Scale the 3D box to preserve equal coordinate units.
+		elev: Camera elevation angle in degrees.
+		azim: Camera azimuth angle in degrees.
+
+	Returns:
+		The Matplotlib figure and 3D axes. The function does not display them.
+
+	Raises:
+		ValueError: If point data, plot options, or axes are invalid.
+	"""
+	# Normalize both input forms so validation and plotting use one code path.
+	if isinstance(points, Mapping):
+		groups = list(points.items())
+		if any(not isinstance(label, str) for label, _ in groups):
+			raise ValueError("Point group labels must be strings")
+	else:
+		groups = [(None, points)]
+
+	# Validate every group before creating artists, avoiding a partial plot on bad input.
+	validated_groups: list[tuple[str | None, np.ndarray]] = []
+	for label, group_points in groups:
+		try:
+			array = np.asarray(group_points, dtype=float)
+		except (TypeError, ValueError) as error:
+			raise ValueError("Point coordinates must be numeric arrays") from error
+		if array.ndim != 2 or array.shape[1] != 3:
+			raise ValueError("Each point array must have shape (n_points, 3)")
+		if not np.isfinite(array).all():
+			raise ValueError("Point coordinates must all be finite")
+		validated_groups.append((label, array))
+	voxel_corners, voxel_segments = _voxel_wireframe_geometry(voxel_indices, voxel_size)
+
+	if not validated_groups or not any(len(array) for _, array in validated_groups):
+		raise ValueError("At least one point is required")
+	if not np.isfinite(point_size) or point_size < 0:
+		raise ValueError("point_size must be finite and non-negative")
+	if not np.isfinite(alpha) or not 0 <= alpha <= 1:
+		raise ValueError("alpha must be between 0 and 1")
+	if len(axis_labels) != 3 or any(not isinstance(label, str) for label in axis_labels):
+		raise ValueError("axis_labels must contain three strings")
+	if not np.isfinite(elev) or not np.isfinite(azim):
+		raise ValueError("elev and azim must be finite")
+	if ax is not None and not isinstance(ax, Axes3D):
+		raise ValueError("ax must be a Matplotlib 3D axes")
+
+	group_count = len(validated_groups)
+	if isinstance(colors, Mapping):
+		group_colors = []
+		for label, _ in validated_groups:
+			if label is None:
+				raise ValueError("A color mapping requires labeled point groups")
+			# None lets Matplotlib choose the next color from its default cycle.
+			group_colors.append(colors.get(label))
+	elif isinstance(colors, str) or colors is None:
+		group_colors = [colors] * group_count
+	else:
+		if len(colors) != group_count:
+			raise ValueError("A color sequence must have one color per point group")
+		group_colors = list(colors)
+
+	if ax is None:
+		fig = plt.figure()
+		ax = fig.add_subplot(111, projection="3d")
+	else:
+		fig = cast(Figure, ax.figure)
+
+	# Matplotlib's typing stubs omit array-valued z coordinates for 3D scatter.
+	plot_ax = cast(Any, ax)
+	for (label, array), color in zip(validated_groups, group_colors):
+		plot_ax.scatter(
+			array[:, 0],
+			array[:, 1],
+			array[:, 2],
+			s=point_size,
+			alpha=alpha,
+			color=color,
+			label=label,
+		)
+	if len(voxel_segments):
+		ax.add_collection3d(Line3DCollection(voxel_segments, colors="red", linewidths=0.8))
+
+	ax.set_title(title or "")
+	ax.set_xlabel(axis_labels[0])
+	ax.set_ylabel(axis_labels[1])
+	ax.set_zlabel(axis_labels[2])
+	ax.view_init(elev=elev, azim=azim)
+	if all(label is not None for label, _ in validated_groups):
+		ax.legend()
+	all_points = np.concatenate(
+		[array for _, array in validated_groups if len(array)]
+		+ ([voxel_corners] if len(voxel_corners) else [])
+	)
+	ax.auto_scale_xyz(all_points[:, 0], all_points[:, 1], all_points[:, 2])
+	if equal_aspect:
+		spans = np.ptp(all_points, axis=0)
+		# Planar or linear clouds have zero spans; a unit extent keeps the box aspect valid.
+		spans[spans == 0] = 1.0
+		ax.set_box_aspect(spans)
+
+	return fig, ax
+
+
+def export_voxel_counts(
+	voxel_counts: tuple[Mapping[tuple[int, int, int], int], int],
+	output_path: str | Path,
+	*,
+	adjacent_vertices: tuple[np.ndarray, np.ndarray],
+	neuron_ids: tuple[int, int],
+	voxel_size: float,
+) -> Path:
+	"""Export adjacent vertices, voxel counts, and the total score for a pair.
+
+	Rows are tagged as adjacent vertices, voxel counts, or the total-score
+	summary. Voxel coordinates mark each voxel's lower corner, calculated from
+	its integer indices and ``voxel_size``.
+
+	Args:
+		voxel_counts: The ``(voxel_min_counts, total_score)`` result returned by
+			``count_contact_vertices_by_voxel``.
+		output_path: Base destination with a ``.csv`` or ``.tsv`` suffix.
+		adjacent_vertices: Vertices selected for each neuron, in the same order
+			as ``neuron_ids``.
+		neuron_ids: The two body IDs identifying the compared neurons.
+		voxel_size: Cubic voxel side length in the same native coordinate units as
+			the mesh vertices.
+
+	Returns:
+		The path to the written table.
+
+	Raises:
+		ValueError: If the result, pair data, path suffix, voxel size, indices,
+			or counts are invalid.
+	"""
+	if not isinstance(voxel_counts, tuple) or len(voxel_counts) != 2:
+		raise ValueError("voxel_counts must be a (voxel_min_counts, total_score) pair")
+	voxel_min_counts, total_score = voxel_counts
+	if not isinstance(voxel_min_counts, Mapping):
+		raise ValueError("voxel_min_counts must be a mapping of voxel indices to counts")
+	if not isinstance(adjacent_vertices, tuple) or len(adjacent_vertices) != 2:
+		raise ValueError("adjacent_vertices must be a pair of point arrays")
+	if (
+		not isinstance(neuron_ids, tuple)
+		or len(neuron_ids) != 2
+		or any(
+			isinstance(body_id, (bool, np.bool_))
+			or not isinstance(body_id, (int, np.integer))
+			or body_id < 0
+			for body_id in neuron_ids
+		)
+	):
+		raise ValueError("neuron_ids must be a pair of non-negative integer body IDs")
+	if (
+		isinstance(total_score, (bool, np.bool_))
+		or not isinstance(total_score, (int, np.integer))
+		or total_score < 0
+	):
+		raise ValueError("total_score must be a non-negative integer")
+	if isinstance(voxel_size, (bool, np.bool_)):
+		raise ValueError("voxel_size must be finite and strictly positive")
+	try:
+		voxel_size = float(voxel_size)
+	except (TypeError, ValueError) as error:
+		raise ValueError("voxel_size must be finite and strictly positive") from error
+	if not np.isfinite(voxel_size) or voxel_size <= 0:
+		raise ValueError("voxel_size must be finite and strictly positive")
+
+	point_arrays = []
+	for name, points in zip(("vertices_a", "vertices_b"), adjacent_vertices):
+		try:
+			array = np.asarray(points, dtype=float)
+		except (TypeError, ValueError) as error:
+			raise ValueError(f"{name} must be a numeric point array") from error
+		if array.ndim != 2 or array.shape[1] != 3:
+			raise ValueError(f"{name} must have shape (n_vertices, 3)")
+		if not np.isfinite(array).all():
+			raise ValueError(f"{name} must contain only finite coordinates")
+		point_arrays.append(array)
+
+	path = Path(output_path)
+	if path.suffix.lower() == ".csv":
+		delimiter = ","
+	elif path.suffix.lower() == ".tsv":
+		delimiter = "\t"
+	else:
+		raise ValueError("output_path must have a .csv or .tsv suffix")
+	path = _timestamped_path(path)
+
+	rows = []
+	body_id_a, body_id_b = (body_id for body_id in neuron_ids)
+	for body_id, points in zip(neuron_ids, point_arrays):
+		for point in points:
+			rows.append(
+				{
+					"record_type": "adjacent_vertex",
+					"neuron_a_body_id": body_id_a,
+					"neuron_b_body_id": body_id_b,
+					"vertex_body_id": body_id,
+					"vertex_x": float(point[0]),
+					"vertex_y": float(point[1]),
+					"vertex_z": float(point[2]),
+					"voxel_corner_x": "",
+					"voxel_corner_y": "",
+					"voxel_corner_z": "",
+					"min_vertex_count": "",
+					"total_score": "",
+				}
+			)
+
+	for voxel, count in voxel_min_counts.items():
+		if (
+			not isinstance(voxel, tuple)
+			or len(voxel) != 3
+			or any(isinstance(index, (bool, np.bool_)) or not isinstance(index, (int, np.integer)) for index in voxel)
+		):
+			raise ValueError("voxel keys must be three-integer tuples")
+		if isinstance(count, (bool, np.bool_)) or not isinstance(count, (int, np.integer)) or count <= 0:
+			raise ValueError("voxel counts must be positive integers")
+		i, j, k = (index for index in voxel)
+		rows.append(
+			{
+				"record_type": "voxel",
+				"neuron_a_body_id": body_id_a,
+				"neuron_b_body_id": body_id_b,
+				"vertex_body_id": "",
+				"vertex_x": "",
+				"vertex_y": "",
+				"vertex_z": "",
+				"voxel_corner_x": i * voxel_size,
+				"voxel_corner_y": j * voxel_size,
+				"voxel_corner_z": k * voxel_size,
+				"min_vertex_count": count,
+				"total_score": "",
+			}
+		)
+	rows.append(
+		{
+			"record_type": "summary",
+			"neuron_a_body_id": body_id_a,
+			"neuron_b_body_id": body_id_b,
+			"vertex_body_id": "",
+			"vertex_x": "",
+			"vertex_y": "",
+			"vertex_z": "",
+			"voxel_corner_x": "",
+			"voxel_corner_y": "",
+			"voxel_corner_z": "",
+			"min_vertex_count": "",
+			"total_score": total_score,
+		}
+	)
+
+	path.parent.mkdir(parents=True, exist_ok=True)
+	fieldnames = (
+		"record_type",
+		"neuron_a_body_id",
+		"neuron_b_body_id",
+		"vertex_body_id",
+		"vertex_x",
+		"vertex_y",
+		"vertex_z",
+		"voxel_corner_x",
+		"voxel_corner_y",
+		"voxel_corner_z",
+		"min_vertex_count",
+		"total_score",
+	)
+	with path.open("w", newline="", encoding="utf-8") as handle:
+		writer = csv.DictWriter(handle, fieldnames=fieldnames, delimiter=delimiter)
+		writer.writeheader()
+		writer.writerows(rows)
+	
+	logging.info("Exported %s vs %s to %s", body_id_a, body_id_b, path)
+
+	return path
+
+
+def plot_3d_points_interactive(
+	points: np.ndarray | Mapping[str, np.ndarray],
+	output_html: str | Path | None = None,
+	*,
+	backend: str = "plotly",
+	colors: str | Sequence[str] | Mapping[str, str] | None = None,
+	voxel_indices: np.ndarray | None = None,
+	voxel_size: float | None = None,
+	point_size: float = 2.0,
+	opacity: float = 0.8,
+	title: str | None = None,
+	axis_labels: Sequence[str] = ("X", "Y", "Z"),
+) -> go.Figure | tuple[Figure, Axes3D]:
+	"""Plot 3D point clouds with Plotly HTML or Matplotlib voxel outlines.
+
+	Plotly remains the default and saves a standalone HTML file. Both backends
+	can optionally draw origin-aligned voxel indices as red wireframe cubes.
+	Voxel indices and point coordinates must use the same coordinate units after
+	scaling by ``voxel_size``. Plotly inserts a compact timestamp before the
+	requested HTML file extension.
+
+	Args:
+		points: An ``(n, 3)`` array, or a mapping of labels to such arrays.
+		output_html: Plotly base destination path with a ``.html`` or ``.htm`` suffix.
+			Required for the Plotly backend and not used by Matplotlib.
+		backend: ``"plotly"`` to save HTML or ``"matplotlib"`` to return a figure.
+		colors: Optional color, per-group color sequence, or label-to-color mapping.
+		voxel_indices: Optional integer voxel indices to outline as wireframe cubes.
+		voxel_size: Voxel side length in the point-coordinate units.
+		point_size: Marker diameter in pixels; must be finite and non-negative.
+		opacity: Marker opacity from 0 to 1.
+		title: Optional plot title.
+		axis_labels: Labels for the x, y, and z axes.
+
+	Returns:
+		For Plotly, the figure written to ``output_html``. For Matplotlib, a
+		``(fig, ax)`` pair.
+
+	Raises:
+		ValueError: If the backend, point arrays, voxel overlay, or output path is invalid.
+	"""
+	if backend == "matplotlib":
+		if output_html is not None:
+			raise ValueError("output_html is only supported by the Plotly backend")
+		return plot_3d_points(
+			points,
+			colors=colors,
+			voxel_indices=voxel_indices,
+			voxel_size=voxel_size,
+			point_size=point_size,
+			alpha=opacity,
+			title=title,
+			axis_labels=axis_labels,
+		)
+	if backend != "plotly":
+		raise ValueError("backend must be 'plotly' or 'matplotlib'")
+	if output_html is None:
+		raise ValueError("output_html is required for the Plotly backend")
+
+	path = Path(output_html)
+	if path.suffix.lower() not in {".html", ".htm"}:
+		raise ValueError("output_html must have a .html or .htm suffix")
+	path = _timestamped_path(path)
+
+	if isinstance(points, Mapping):
+		groups = list(points.items())
+		if any(not isinstance(label, str) for label, _ in groups):
+			raise ValueError("Point group labels must be strings")
+	else:
+		groups = [(None, points)]
+
+	validated_groups: list[tuple[str | None, np.ndarray]] = []
+	for label, group_points in groups:
+		try:
+			array = np.asarray(group_points, dtype=float)
+		except (TypeError, ValueError) as error:
+			raise ValueError("Point coordinates must be numeric arrays") from error
+		if array.ndim != 2 or array.shape[1] != 3:
+			raise ValueError("Each point array must have shape (n_points, 3)")
+		if not np.isfinite(array).all():
+			raise ValueError("Point coordinates must all be finite")
+		validated_groups.append((label, array))
+	_, voxel_segments = _voxel_wireframe_geometry(voxel_indices, voxel_size)
+
+	if not validated_groups or not any(len(array) for _, array in validated_groups):
+		raise ValueError("At least one point is required")
+	if not np.isfinite(point_size) or point_size < 0:
+		raise ValueError("point_size must be finite and non-negative")
+	if not np.isfinite(opacity) or not 0 <= opacity <= 1:
+		raise ValueError("opacity must be between 0 and 1")
+	if len(axis_labels) != 3 or any(not isinstance(label, str) for label in axis_labels):
+		raise ValueError("axis_labels must contain three strings")
+
+	group_count = len(validated_groups)
+	if isinstance(colors, Mapping):
+		group_colors = []
+		for label, _ in validated_groups:
+			if label is None:
+				raise ValueError("A color mapping requires labeled point groups")
+			group_colors.append(colors.get(label))
+	elif isinstance(colors, str) or colors is None:
+		group_colors = [colors] * group_count
+	else:
+		if len(colors) != group_count:
+			raise ValueError("A color sequence must have one color per point group")
+		group_colors = list(colors)
+
+	fig = go.Figure()
+	for (label, array), color in zip(validated_groups, group_colors):
+		marker: dict[str, Any] = {"size": point_size, "opacity": opacity}
+		if color is not None:
+			marker["color"] = color
+		fig.add_trace(
+			go.Scatter3d(
+				x=array[:, 0],
+				y=array[:, 1],
+				z=array[:, 2],
+				mode="markers",
+				name=label if label is not None else "points",
+				showlegend=label is not None,
+				marker=marker,
+			)
+		)
+	if len(voxel_segments):
+		wireframe_x: list[float | None] = []
+		wireframe_y: list[float | None] = []
+		wireframe_z: list[float | None] = []
+		for segment in voxel_segments:
+			wireframe_x.extend((float(segment[0, 0]), float(segment[1, 0]), None))
+			wireframe_y.extend((float(segment[0, 1]), float(segment[1, 1]), None))
+			wireframe_z.extend((float(segment[0, 2]), float(segment[1, 2]), None))
+		fig.add_trace(
+			go.Scatter3d(
+				x=wireframe_x,
+				y=wireframe_y,
+				z=wireframe_z,
+				mode="lines",
+				name="contact voxels",
+				line={"color": "red", "width": 3},
+				hoverinfo="skip",
+			)
+		)
+
+	fig.update_layout(
+		title=title,
+		scene={
+			"xaxis_title": axis_labels[0],
+			"yaxis_title": axis_labels[1],
+			"zaxis_title": axis_labels[2],
+			"aspectmode": "data",
+		},
+		showlegend=all(label is not None for label, _ in validated_groups),
+	)
+	path.parent.mkdir(parents=True, exist_ok=True)
+	fig.write_html(path, include_plotlyjs=True, auto_open=False)
+	return fig

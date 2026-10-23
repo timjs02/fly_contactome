@@ -1,5 +1,6 @@
 import sys
 import csv
+import re
 from pathlib import Path
 from typing import Any, cast
 
@@ -7,6 +8,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.legend import Legend
+from mpl_toolkits.mplot3d.art3d import Line3DCollection
 from mpl_toolkits.mplot3d.axes3d import Axes3D
 import numpy as np
 import pytest
@@ -15,7 +17,7 @@ CONTACTOME_DIR = Path(__file__).resolve().parents[1]
 if str(CONTACTOME_DIR) not in sys.path:
     sys.path.insert(0, str(CONTACTOME_DIR))
 
-from visual import export_voxel_counts, plot_3d_points, plot_3d_points_interactive
+from postproc import export_voxel_counts, plot_3d_points, plot_3d_points_interactive
 
 
 def test_plot_3d_points_returns_figure_and_plots_single_array():
@@ -91,61 +93,159 @@ def test_plot_3d_points_rejects_invalid_axes():
     plt.close(fig)
 
 
+def test_plot_3d_points_draws_origin_aligned_voxel_wireframes():
+    points = {"mesh": np.array([[0.0, 0.0, 0.0]])}
+    voxel_indices = np.array([[-1, 0, 2]])
+
+    fig, ax = plot_3d_points(
+        points,
+        voxel_indices=voxel_indices,
+        voxel_size=2.0,
+    )
+
+    voxel_lines = next(
+        collection for collection in ax.collections
+        if isinstance(collection, Line3DCollection)
+    )
+    segments = np.asarray(voxel_lines._segments3d)
+    assert segments.shape == (12, 2, 3)
+    np.testing.assert_allclose(segments.min(axis=(0, 1)), [-2.0, 0.0, 4.0])
+    np.testing.assert_allclose(segments.max(axis=(0, 1)), [0.0, 2.0, 6.0])
+    np.testing.assert_allclose(voxel_lines.get_colors()[0], [1.0, 0.0, 0.0, 1.0])
+    plt.close(fig)
+
+
+def test_plot_3d_points_interactive_matplotlib_returns_figure_and_voxel_overlay():
+    fig, ax = plot_3d_points_interactive(
+        {"mesh": np.array([[0.0, 0.0, 0.0]])},
+        backend="matplotlib",
+        voxel_indices=np.array([[0, 0, 0]]),
+        voxel_size=4.0,
+    )
+
+    assert fig is ax.figure
+    assert len(ax.collections) == 2
+    plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    ("voxel_indices", "voxel_size"),
+    [
+        (np.array([[0, 0, 0]]), None),
+        (None, 1.0),
+        (np.array([[0.5, 0, 0]]), 1.0),
+        (np.array([[0, 0]]), 1.0),
+    ],
+)
+def test_plot_3d_points_rejects_invalid_voxel_overlay(voxel_indices, voxel_size):
+    with pytest.raises(ValueError):
+        plot_3d_points(
+            np.array([[0.0, 0.0, 0.0]]),
+            voxel_indices=voxel_indices,
+            voxel_size=voxel_size,
+        )
+
+
 @pytest.mark.parametrize(
     ("suffix", "delimiter"),
     [(".csv", ","), (".tsv", "\t")],
 )
-def test_export_voxel_counts_writes_indices_centers_and_values(tmp_path, suffix, delimiter):
+def test_export_voxel_counts_writes_corner_coordinates_counts_and_total(tmp_path, suffix, delimiter):
     output_path = tmp_path / f"counts{suffix}"
-    voxel_counts = {(-1, 0, 2): 3, (0, 1, -1): 1}
+    voxel_counts = ({(-1, 0, 2): 3, (0, 1, -1): 1}, 9)
+    adjacent_vertices = (
+        np.array([[10.0, 11.0, 12.0], [13.0, 14.0, 15.0]]),
+        np.array([[21.0, 22.0, 23.0]]),
+    )
 
-    result_path = export_voxel_counts(voxel_counts, output_path, resolution=100.0)
+    result_path = export_voxel_counts(
+        voxel_counts,
+        output_path,
+        adjacent_vertices=adjacent_vertices,
+        neuron_ids=(61997, 117461),
+        voxel_size=100.0,
+    )
 
-    assert result_path == output_path
-    with output_path.open(newline="", encoding="utf-8") as handle:
+    assert result_path.parent == output_path.parent
+    assert re.fullmatch(rf"counts_\d{{8}}_\d{{6}}_\d{{6}}{suffix}", result_path.name)
+    assert result_path.is_file()
+    with result_path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle, delimiter=delimiter))
     assert list(rows[0]) == [
-        "voxel_i", "voxel_j", "voxel_k", "x", "y", "z", "min_vertex_count"
+        "record_type", "neuron_a_body_id", "neuron_b_body_id", "vertex_body_id",
+        "vertex_x", "vertex_y", "vertex_z", "voxel_corner_x", "voxel_corner_y",
+        "voxel_corner_z", "min_vertex_count", "total_score",
     ]
-    assert rows == [
-        {
-            "voxel_i": "-1", "voxel_j": "0", "voxel_k": "2",
-            "x": "-50.0", "y": "50.0", "z": "250.0", "min_vertex_count": "3",
-        },
-        {
-            "voxel_i": "0", "voxel_j": "1", "voxel_k": "-1",
-            "x": "50.0", "y": "150.0", "z": "-50.0", "min_vertex_count": "1",
-        },
+    assert [row["record_type"] for row in rows] == [
+        "adjacent_vertex", "adjacent_vertex", "adjacent_vertex", "voxel", "voxel", "summary"
     ]
+    assert [(row["neuron_a_body_id"], row["neuron_b_body_id"]) for row in rows] == [
+        ("61997", "117461")
+    ] * 6
+    assert [
+        (row["vertex_body_id"], row["vertex_x"], row["vertex_y"], row["vertex_z"])
+        for row in rows[:3]
+    ] == [
+        ("61997", "10.0", "11.0", "12.0"),
+        ("61997", "13.0", "14.0", "15.0"),
+        ("117461", "21.0", "22.0", "23.0"),
+    ]
+    assert [
+        (row["voxel_corner_x"], row["voxel_corner_y"], row["voxel_corner_z"], row["min_vertex_count"])
+        for row in rows[3:5]
+    ] == [("-100.0", "0.0", "200.0", "3"), ("0.0", "100.0", "-100.0", "1")]
+    assert rows[-1]["total_score"] == "9"
 
 
-def test_export_voxel_counts_writes_header_for_empty_mapping(tmp_path):
+def test_export_voxel_counts_writes_summary_for_empty_mapping(tmp_path):
     output_path = tmp_path / "empty.csv"
 
-    export_voxel_counts({}, output_path)
-
-    assert output_path.read_text(encoding="utf-8").strip() == (
-        "voxel_i,voxel_j,voxel_k,x,y,z,min_vertex_count"
+    result_path = export_voxel_counts(
+        ({}, 0),
+        output_path,
+        adjacent_vertices=(np.empty((0, 3)), np.empty((0, 3))),
+        neuron_ids=(1, 2),
+        voxel_size=100.0,
     )
+
+    assert re.fullmatch(r"empty_\d{8}_\d{6}_\d{6}\.csv", result_path.name)
+    with result_path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [row["record_type"] for row in rows] == ["summary"]
+    assert rows[0]["total_score"] == "0"
 
 
 @pytest.mark.parametrize(
-    ("voxel_counts", "output_path", "resolution"),
+    ("voxel_counts", "adjacent_vertices", "neuron_ids", "output_path", "voxel_size"),
     [
-        ({}, "counts.txt", 100.0),
-        ({}, "counts.csv", 0.0),
-        ([], "counts.csv", 100.0),
-        ({(0, 0): 1}, "counts.csv", 100.0),
-        ({(0, 0, 0): 0}, "counts.csv", 100.0),
+        (({}, 0), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.txt", 100.0),
+        (({}, 0), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 0.0),
+        (({}, 0), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", np.inf),
+        ([], (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (([], 0), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (({(0, 0): 1}, 1), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (({(0, 0, 0): 0}, 0), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (({}, -1), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (({}, 1.5), (np.empty((0, 3)), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (({}, 0), (np.array([1.0, 2.0, 3.0]), np.empty((0, 3))), (1, 2), "counts.csv", 100.0),
+        (({}, 0), (np.empty((0, 3)), np.empty((0, 3))), (1,), "counts.csv", 100.0),
     ],
 )
-def test_export_voxel_counts_rejects_invalid_arguments(tmp_path, voxel_counts, output_path, resolution):
+def test_export_voxel_counts_rejects_invalid_arguments(
+    tmp_path, voxel_counts, adjacent_vertices, neuron_ids, output_path, voxel_size
+):
     with pytest.raises(ValueError):
-        export_voxel_counts(voxel_counts, tmp_path / output_path, resolution=resolution)
+        export_voxel_counts(
+            voxel_counts,
+            tmp_path / output_path,
+            adjacent_vertices=adjacent_vertices,
+            neuron_ids=neuron_ids,
+            voxel_size=voxel_size,
+        )
 
 
 def test_plot_3d_points_interactive_saves_labeled_plotly_html(tmp_path):
-    output_path = tmp_path / "plots" / "points.html"
+    requested_path = tmp_path / "plots" / "points.html"
     points = {
         "Dm4": np.array([[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]]),
         "L3": np.array([[6.0, 7.0, 8.0]]),
@@ -153,7 +253,7 @@ def test_plot_3d_points_interactive_saves_labeled_plotly_html(tmp_path):
 
     fig = plot_3d_points_interactive(
         points,
-        output_path,
+        requested_path,
         colors={"Dm4": "red", "L3": "blue"},
         point_size=4.0,
         opacity=0.5,
@@ -161,6 +261,8 @@ def test_plot_3d_points_interactive_saves_labeled_plotly_html(tmp_path):
         axis_labels=("X nm", "Y nm", "Z nm"),
     )
 
+    output_path = next(requested_path.parent.glob("points_*.html"))
+    assert re.fullmatch(r"points_\d{8}_\d{6}_\d{6}\.html", output_path.name)
     assert output_path.is_file()
     html = output_path.read_text(encoding="utf-8")
     assert "<html" in html.lower()
@@ -172,3 +274,29 @@ def test_plot_3d_points_interactive_saves_labeled_plotly_html(tmp_path):
     assert [trace.marker.size for trace in plotly_data] == [4.0, 4.0]
     assert fig.layout.title.text == "Nearby neuron points"
     assert fig.layout.scene.xaxis.title.text == "X nm"
+
+
+def test_plot_3d_points_interactive_adds_plotly_voxel_wireframe(tmp_path):
+    requested_path = tmp_path / "plots" / "contact.html"
+    points = {"mesh": np.array([[-2.0, 0.0, 4.0]])}
+
+    fig = plot_3d_points_interactive(
+        points,
+        requested_path,
+        voxel_indices=np.array([[-1, 0, 2]]),
+        voxel_size=2.0,
+    )
+
+    assert len(fig.data) == 2
+    wireframe = fig.data[1]
+    assert wireframe.mode == "lines"
+    assert wireframe.name == "contact voxels"
+    assert wireframe.line.color == "red"
+    assert wireframe.hoverinfo == "skip"
+    assert tuple(wireframe.x[:3]) == (-2.0, 0.0, None)
+    assert tuple(wireframe.y[:3]) == (0.0, 0.0, None)
+    assert tuple(wireframe.z[:3]) == (4.0, 4.0, None)
+    assert tuple(wireframe.x[3:6]) == (0.0, 0.0, None)
+    assert tuple(wireframe.y[3:6]) == (0.0, 2.0, None)
+    assert tuple(wireframe.z[3:6]) == (4.0, 4.0, None)
+    assert next(requested_path.parent.glob("contact_*.html")).is_file()

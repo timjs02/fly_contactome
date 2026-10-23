@@ -1,31 +1,24 @@
 from pathlib import Path
 <<<<<<< HEAD
+<<<<<<< HEAD
 from networkx import neighbors
 import pywavefront
 =======
 >>>>>>> e00e083 (setup on omarchypc)
+=======
+>>>>>>> dev
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import logging
-import navis
 import navis.interfaces.neuprint as neu
 from typing import Optional, List
-from scipy.spatial import KDTree, cKDTree
-""" 
-Conceptual overview:
-    We have a neuron with annotations. One value is the bodyId, a unique identifier for the neuron. 
-    We also have a mesh representation of the neuron, which is a 3D model that can be used to visualize the neuron in space. 
-    The mesh is typically stored in an .obj file format, which contains the vertices and faces of the 3D model.
-    These obj files contain as names the bodyId of the neuron, so we can use this to link the mesh to the neuron annotations.
-    
-    Idea:
-    Get neuron soma locations, find nearby neurons, via distance 
-"""
+from scipy.spatial import KDTree
+
 
 class NeuronProcessing:
-    def __init__(self, resolution: float = 8.0) -> None:
-        self.resolution = resolution # voxel resolution [nm], default 8 nm x 8 nm x 8 nm per coordinate unit
+    def __init__(self, base_res: float = 8.0) -> None:
+        self.base_res = base_res # baseline voxel resolution [nm] given by data, default 8 nm x 8 nm x 8 nm per coordinate unit
         
     def get_neuprint_annotations(self, client: neu.Client, criteria: str) -> pd.DataFrame:
         """
@@ -59,7 +52,6 @@ class NeuronProcessing:
         else:
             return row["type"].iloc[0]
 
-
     def get_neurons_bytype(self, neuron_type: str, dataset: pd.DataFrame) -> pd.DataFrame:
         """
         Fetch neuron annotations for a given neuron type from a local dataset.
@@ -88,7 +80,7 @@ class NeuronProcessing:
         Returns:
             float: The corresponding value in native units.
         """
-        return real_units / self.resolution
+        return real_units / self.base_res
 
     def adjacent_vertices(
         self,
@@ -154,16 +146,6 @@ class NeuronProcessing:
         near_b = vertices_b[np.isfinite(distance_b)]
         return near_a, near_b
 
-
-    # revise
-        """idea:
-        Voxel contact proxy: navis.voxelize is relevant: 
-        it can voxelize mesh vertices and optionally store per-voxel point counts 
-        with counts=True. It is not a drop-in replacement for your shared-voxel/minimum-count score. 
-        To compare two outputs, voxelize them at the same pitch and with common bounds/grid alignment, 
-        then combine their counts. Navis’s voxelization counts sampled vertices; 
-        it does not turn your score into a calibrated contact area.
-        """
     def count_contact_vertices_by_voxel(
         self,
         nearby_vertices: tuple[np.ndarray, np.ndarray],
@@ -173,7 +155,7 @@ class NeuronProcessing:
 
         Each input point cloud is binned independently into cubic voxels
         anchored at coordinate origin. For every voxel occupied by both
-        clouds, the result stores the smaller of their two vertex counts.
+        clouds, the result stores the smaller of their two vertex counts for that voxel.
         The sum is a vertex-count proxy, not a calibrated contact area; it is
         sensitive to mesh sampling density.
 
