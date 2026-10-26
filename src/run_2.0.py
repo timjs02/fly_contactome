@@ -103,12 +103,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         "Mi1_meshes": body_ids
     }
 
+    with open("../serverconfig.txt") as fd: 
+        lines = fd.readlines()
+        hostip = lines[1]
+        usn = lines[0]
+            
+    
     # get meshes 
     dl = await preproc.fetch_mesh_via_sftp(
         ntmap,
-        host="160.45.26.160",
+        host=hostip,
         port=22,
-        username="tim",
+        username=usn,
         password=getpass("SFTP password: "),
         remote_root="/home/emil/data16/connectomics/malecns/neuron_meshes/v1.0",
         local_root="../tests/meshes"
