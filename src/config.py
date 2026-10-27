@@ -48,7 +48,7 @@ class DataConfig:
     def __init__(
         self,
         mesh_dir: str | Path,
-        nm_per_native_unit: float,
+        nm_per_native_unit: float = 8,
         annotation_path: str | Path | None = None,
     ) -> None:
         self._mesh_dir = _validated_path("mesh_dir", mesh_dir)
@@ -61,7 +61,7 @@ class DataConfig:
             if annotation_path is not None
             else None
         )
-
+    
     @property
     def mesh_dir(self) -> Path:
         return self._mesh_dir
@@ -73,6 +73,9 @@ class DataConfig:
     @property
     def annotation_path(self) -> Path | None:
         return self._annotation_path
+    
+    def to_native_unit(self, nm: float) -> float:
+        return nm / self._nm_per_native_unit
 
 
 class RunConfig:
@@ -86,7 +89,7 @@ class RunConfig:
     def __init__(
         self,
         thresholds_nm: tuple[float, ...] | list[float],
-        voxel_size_nm: float,
+        voxel_size_nm: tuple[float, ...] | list[float],
         workers: int = 8,
         output_dir: str | Path = Path("results"),
     ) -> None:
@@ -110,17 +113,26 @@ class RunConfig:
         if len(set(thresholds)) != len(thresholds):
             raise ValueError("thresholds_nm must not contain duplicates")
 
+        voxels = tuple(
+                    _validated_float(
+                        f"thresholds_nm[{index}]",
+                        voxelsize,
+                        allow_zero=True,
+                    )
+                    for index, voxelsize in enumerate(voxel_size_nm)
+                )
+    
+        if len(set(voxels)) != len(voxels):
+            raise ValueError("thresholds_nm must not contain duplicates")
+
         if isinstance(workers, bool) or not isinstance(workers, int):
             raise TypeError("workers must be an integer")
 
         if workers < 1:
             raise ValueError("workers must be positive")
-
+                
         self._thresholds_nm = thresholds
-        self._voxel_size_nm = _validated_float(
-            "voxel_size_nm",
-            voxel_size_nm,
-        )
+        self._voxelsizes_nm = voxels
         self._workers = workers
         self._output_dir = _validated_path("output_dir", output_dir)
 
@@ -129,8 +141,8 @@ class RunConfig:
         return self._thresholds_nm
 
     @property
-    def voxel_size_nm(self) -> float:
-        return self._voxel_size_nm
+    def voxel_size_nm(self) -> tuple[float, ...]:
+        return self._voxelsizes_nm
 
     @property
     def workers(self) -> int:
@@ -139,62 +151,3 @@ class RunConfig:
     @property
     def output_dir(self) -> Path:
         return self._output_dir
-
-
-class ContactParams:
-    """Parameters for one comparison, in mesh-native units.
-
-    Normally created through make_contact_params().
-    Contains no filesystem or execution settings.
-    """
-
-    def __init__(
-        self,
-        threshold_native: float,
-        voxel_size_native: float,
-    ) -> None:
-        self._threshold_native = _validated_float(
-            "threshold_native",
-            threshold_native,
-            allow_zero=True,
-        )
-        self._voxel_size_native = _validated_float(
-            "voxel_size_native",
-            voxel_size_native,
-        )
-
-    @property
-    def threshold_native(self) -> float:
-        return self._threshold_native
-
-    @property
-    def voxel_size_native(self) -> float:
-        return self._voxel_size_native
-
-
-def make_contact_params(
-    data: DataConfig,
-    run: RunConfig,
-    threshold_nm: float,
-) -> ContactParams:
-    """Convert one configured threshold step into mesh-native units.
-
-    Pass a threshold directly from run.thresholds_nm rather than
-    recomputing it with floating-point arithmetic.
-    """
-    threshold_nm = _validated_float(
-        "threshold_nm",
-        threshold_nm,
-        allow_zero=True,
-    )
-
-    if threshold_nm not in run.thresholds_nm:
-        raise ValueError(
-            f"threshold_nm={threshold_nm} is not configured in "
-            f"run.thresholds_nm={run.thresholds_nm}"
-        )
-
-    return ContactParams(
-        threshold_native=threshold_nm / data.nm_per_native_unit,
-        voxel_size_native=run.voxel_size_nm / data.nm_per_native_unit,
-    )
