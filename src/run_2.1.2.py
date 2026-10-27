@@ -98,7 +98,7 @@ def compare_pair_in_memory(
 # STEP 3: Multi-Threshold Evaluation Runner
 # -------------------------------------------------------------------------
 threshold_candidates = [25.0, 50.0, 75.0, 100.0]  # in nm
-voxel_size_nm = 400.0
+voxel_sizes_nm = [100.0, 200.0, 300.0, 400.0]
 all_pairs = list(combinations(sorted(mesh_paths.keys()), 2))
 nc = NeuronProcessing()
 
@@ -107,46 +107,49 @@ all_contact_records: list[dict] = []
 print(f"\nTotal potential pairwise combinations: {len(all_pairs):,}")
 
 for thresh_nm in threshold_candidates:
-    threshold_native = nc.get_native_units(thresh_nm)
+    for vox_nm in voxel_sizes_nm:
+        threshold_native = nc.get_native_units(thresh_nm)
 
-    # Pre-filter candidate pairs on the main thread (avoids 1.5M dead Future objects)
-    candidate_pairs = [
-        (id_a, id_b)
-        for id_a, id_b in all_pairs
-        if boxes_overlap(mesh_bounds[id_a], mesh_bounds[id_b], threshold_native)
-    ]
-    print(
-        f"\n[Threshold: {thresh_nm} nm] "
-        f"AABB pruned {len(all_pairs) - len(candidate_pairs):,} pairs. "
-        f"Querying {len(candidate_pairs):,} candidates across threads..."
-    )
-
-    contact_count = 0
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        futures = [
-            pool.submit(
-                compare_pair_in_memory,
-                id_a,
-                id_b,
-                nc,
-                threshold_native=threshold_native,
-                voxel_size_nm=voxel_size_nm,
-            )
-            for id_a, id_b in candidate_pairs
+        # Pre-filter candidate pairs on the main thread (avoids 1.5M dead Future objects)
+        candidate_pairs = [
+            (id_a, id_b)
+            for id_a, id_b in all_pairs
+            if boxes_overlap(mesh_bounds[id_a], mesh_bounds[id_b], threshold_native)
         ]
+        print(
+            f"\n[Threshold: {thresh_nm} nm] "
+            f"\n[Voxel size: {vox_nm} nm] "
+            f"AABB pruned {len(all_pairs) - len(candidate_pairs):,} pairs. "
+            f"Querying {len(candidate_pairs):,} candidates across threads..."
+        )
 
-        for future in as_completed(futures):
-            body_a, body_b, score = future.result()
-            if score > 0:
-                contact_count += 1
-                all_contact_records.append(
-                    {
-                        "threshold_nm": thresh_nm,
-                        "body_id_a": body_a,
-                        "body_id_b": body_b,
-                        "score": score,
-                    }
+        contact_count = 0
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futures = [
+                pool.submit(
+                    compare_pair_in_memory,
+                    id_a,
+                    id_b,
+                    nc,
+                    threshold_native=threshold_native,
+                    voxel_size_nm=vox_nm,
                 )
+                for id_a, id_b in candidate_pairs
+            ]
+
+            for future in as_completed(futures):
+                body_a, body_b, score = future.result()
+                if score > 0:
+                    contact_count += 1
+                    all_contact_records.append(
+                        {
+                            "voxel_size_nm": vox_nm,
+                            "threshold_nm": thresh_nm,
+                            "body_id_a": body_a,
+                            "body_id_b": body_b,
+                            "score": score
+                        }
+                    )
 
     print(f"  -> Found {contact_count:,} contacting pairs.")
 
@@ -161,16 +164,19 @@ if all_contact_records:
     df_pairs = pd.DataFrame(all_contact_records)
 
     # 1. Compute parametric & non-parametric distribution statistics
-    stats_df = df_pairs.groupby("threshold_nm")["score"].describe()
+    group_columns = ["threshold_nm", "voxel_size_nm"]
+    grouped_scores = df_pairs.groupby(group_columns)["score"]
+    stats_df = grouped_scores.describe()
 
     # 2. Append additional distribution metrics (total sum and IQR)
-    stats_df["total_score"] = df_pairs.groupby("threshold_nm")["score"].sum()
+    stats_df["total_score"] = grouped_scores.sum()
     stats_df["iqr"] = stats_df["75%"] - stats_df["25%"]
 
     # 3. Clean up column names and index for reporting
     stats_df = stats_df.reset_index().rename(
         columns={
             "threshold_nm": "threshold_nm",
+            "voxel_size_nm": "voxel_size_nm",
             "count": "contacting_pairs",
             "mean": "mean_score",
             "std": "std_score",
@@ -187,6 +193,7 @@ if all_contact_records:
     # Reorder columns logically: sample size -> totals -> central tendencies -> quartiles -> spread
     column_order = [
         "threshold_nm",
+        "voxel_size_nm",
         "contacting_pairs",
         "total_score_sum",
         "mean_score",
