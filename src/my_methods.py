@@ -102,6 +102,22 @@ class NeuronProcessing:
             ValueError: If an input is not a finite ``(n, 3)`` array, or if
                 ``threshold`` is negative or non-finite.
         """
+        vertices_a = np.asarray(vertices_a, dtype=float)
+        vertices_b = np.asarray(vertices_b, dtype=float)
+        indices_a, indices_b = self.adjacent_vertex_indices(
+            vertices_a,
+            vertices_b,
+            threshold_nm,
+        )
+        return vertices_a[indices_a], vertices_b[indices_b]
+
+    def adjacent_vertex_indices(
+        self,
+        vertices_a: np.ndarray,
+        vertices_b: np.ndarray,
+        threshold_nm: float,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Return each mesh's vertex indices strictly within ``threshold_nm`` of the other."""
         # KDTree coordinates use dataset-native units, so convert the nm cutoff first.
         threshold = self.get_native_units(threshold_nm)
 
@@ -119,7 +135,7 @@ class NeuronProcessing:
 
         # No cross-array matches are possible if either mesh has no vertices.
         if len(vertices_a) == 0 or len(vertices_b) == 0:
-            return vertices_a[:0].copy(), vertices_b[:0].copy()
+            return np.empty(0, dtype=np.intp), np.empty(0, dtype=np.intp)
 
         
         # Build one spatial index per mesh; each query below searches only the other mesh.
@@ -134,9 +150,7 @@ class NeuronProcessing:
         distance_b, _ = tree_a.query(vertices_b, k=1, distance_upper_bound=threshold)
 
         # A finite nearest-neighbor distance means that vertex found a match within threshold.
-        near_a = vertices_a[np.isfinite(distance_a)]
-        near_b = vertices_b[np.isfinite(distance_b)]
-        return near_a, near_b
+        return np.flatnonzero(np.isfinite(distance_a)), np.flatnonzero(np.isfinite(distance_b))
 
     def count_contact_vertices_by_voxel(
         self,
@@ -213,6 +227,68 @@ class NeuronProcessing:
         # The total score is the sum of all minimum counts across all voxels.
         total_score = sum(voxel_min_counts.values())
         return voxel_min_counts, total_score
+        
+    def contact_area_adj_vert(
+        self,
+        meshes: tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]],
+        adjacent_indices: tuple[np.ndarray, np.ndarray],
+    ) -> float:
+        """Estimate contact area from adjacent triangle patches, in nm².
+
+        For each mesh, include only triangles whose three vertices are adjacent
+        to the opposing mesh. The returned estimate is the mean of the two
+        independently measured patch areas.
+        """
+        if not isinstance(meshes, tuple) or len(meshes) != 2:
+            raise ValueError("meshes must be a pair of (vertices, faces) tuples")
+        if not isinstance(adjacent_indices, tuple) or len(adjacent_indices) != 2:
+            raise ValueError("adjacent_indices must be a pair of index arrays")
+        if not np.isfinite(self.base_res) or self.base_res <= 0:
+            raise ValueError("base_res must be finite and strictly positive")
+
+        patch_areas = []
+        for mesh, indices, name in zip(
+            meshes,
+            adjacent_indices,
+            ("mesh_a", "mesh_b"),
+        ):
+            if not isinstance(mesh, tuple) or len(mesh) != 2:
+                raise ValueError(f"{name} must be a (vertices, faces) tuple")
+            vertices, faces = mesh
+            vertices = np.asarray(vertices, dtype=float)
+            faces = np.asarray(faces)
+            if vertices.ndim != 2 or vertices.shape[1] != 3:
+                raise ValueError(f"{name} vertices must have shape (n_vertices, 3)")
+            if not np.isfinite(vertices).all():
+                raise ValueError(f"{name} vertices must contain only finite coordinates")
+            if faces.ndim != 2 or faces.shape[1] != 3:
+                raise ValueError(f"{name} faces must have shape (n_faces, 3)")
+            if not np.issubdtype(faces.dtype, np.integer):
+                raise ValueError(f"{name} faces must contain integer vertex indices")
+            if faces.size and (faces.min() < 0 or faces.max() >= len(vertices)):
+                raise ValueError(f"{name} faces contain out-of-range vertex indices")
+
+            indices = np.asarray(indices)
+            if indices.ndim != 1 or not np.issubdtype(indices.dtype, np.integer):
+                raise ValueError(f"{name} adjacent indices must be a one-dimensional integer array")
+            if indices.size and (indices.min() < 0 or indices.max() >= len(vertices)):
+                raise ValueError(f"{name} adjacent indices contain out-of-range values")
+
+            adjacent_mask = np.zeros(len(vertices), dtype=bool)
+            adjacent_mask[indices] = True
+            adjacent_faces = faces[adjacent_mask[faces].all(axis=1)]
+            if adjacent_faces.size == 0:
+                patch_areas.append(0.0)
+                continue
+
+            triangles = vertices[adjacent_faces].astype(float, copy=False)
+            cross_products = np.cross(
+                triangles[:, 1] - triangles[:, 0],
+                triangles[:, 2] - triangles[:, 0],
+            )
+            patch_areas.append(float(np.linalg.norm(cross_products, axis=1).sum() / 2.0))
+
+        return float(np.mean(patch_areas) * self.base_res**2)
         
     def find_nearby_neurons(self, bodyId: int, locations: list, annotations: pd.DataFrame, threshold_nm: float, resolution_nm: int = 8) -> pd.DataFrame:
         """
