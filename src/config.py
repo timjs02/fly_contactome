@@ -9,26 +9,20 @@ from pathlib import Path
 
 def _validated_float(
     name: str,
-    value: Real,
+    value: float,
     *,
     allow_zero: bool = False,
 ) -> float:
-    """Normalize a numeric value and validate its range."""
-    if isinstance(value, bool) or not isinstance(value, Real):
-        raise TypeError(f"{name} must be a real number")
-
-    result = float(value)
-
-    if not math.isfinite(result):
+    if not math.isfinite(value):
         raise ValueError(f"{name} must be finite")
 
     if allow_zero:
-        if result < 0:
+        if value < 0:
             raise ValueError(f"{name} must be non-negative")
-    elif result <= 0:
+    elif value <= 0:
         raise ValueError(f"{name} must be positive")
 
-    return result
+    return value
 
 
 def _validated_path(name: str, value: str | Path) -> Path:
