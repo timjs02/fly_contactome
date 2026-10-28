@@ -14,6 +14,15 @@ import plotly.graph_objects as go
 
 
 def _timestamped_path(path: str | Path) -> Path:
+	"""Insert a microsecond-resolution timestamp before a path's suffix.
+
+	Args:
+		path: Destination path whose stem and suffix are retained.
+
+	Returns:
+		The same directory and suffix with ``_YYYYMMDD_HHMMSS_ffffff`` appended
+		to the stem.
+	"""
 	path = Path(path)
 	timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
 	return path.with_name(f"{path.stem}_{timestamp}{path.suffix}")
@@ -23,7 +32,28 @@ def _voxel_wireframe_geometry(
 	voxel_indices: np.ndarray | None,
 	voxel_size: float | None,
 ) -> tuple[np.ndarray, np.ndarray]:
-	"""Return cube corners and wireframe segments for origin-aligned voxels."""
+	"""Return cube corners and wireframe segments for origin-aligned voxels.
+
+	Each integer voxel index spans from ``index * voxel_size`` to
+	``(index + 1) * voxel_size`` along every axis.
+
+	Args:
+		voxel_indices: Optional ``(n_voxels, 3)`` finite integer voxel indices.
+		voxel_size: Voxel side length in the same coordinate units as the
+			plotted points. Required when ``voxel_indices`` is provided and
+			must be omitted otherwise.
+
+	Returns:
+		A pair ``(voxel_corners, segments)``. ``voxel_corners`` has shape
+		``(8 * n_voxels, 3)`` and ``segments`` has shape
+		``(12 * n_voxels, 2, 3)``. When no voxel indices are provided, both
+		arrays are empty with shapes ``(0, 3)`` and ``(0, 2, 3)``.
+
+	Raises:
+		ValueError: If only one of ``voxel_indices`` and ``voxel_size`` is
+			provided, ``voxel_size`` is not finite and strictly positive, or
+			``voxel_indices`` is not a finite integer ``(n, 3)`` array.
+	"""
 	if voxel_indices is None:
 		if voxel_size is not None:
 			raise ValueError("voxel_indices are required when voxel_size is provided")
@@ -88,30 +118,41 @@ def plot_3d_points(
 	"""Plot one 3D point cloud or multiple labeled point clouds.
 
 	Each point cloud must be a finite numeric array with shape ``(n, 3)``.
+	Group labels, when supplied through a mapping, must be strings.
 	``colors`` may be one color, a color sequence in group order, or a mapping
-	from group labels to colors. Unspecified group colors use Matplotlib's
-	default color cycle. Empty groups are allowed, but at least one point
-	across all groups is required.
+	from group labels to colors. A color sequence must have one entry per
+	group, and a color mapping requires labeled groups. Unspecified group
+	colors use Matplotlib's default color cycle. Empty groups are allowed, but
+	at least one point across all groups is required. The legend is shown only
+	when every group is labeled.
 
 	Args:
 		points: An ``(n, 3)`` array, or a mapping of labels to such arrays.
 		ax: Existing Matplotlib 3D axes to draw on; otherwise create a figure.
-		colors: Optional color or per-group colors.
-		voxel_indices: Optional ``(n, 3)`` integer voxel indices to outline in red.
-		voxel_size: Side length of each voxel in the same coordinate units as points.
-		point_size: Marker area in points squared; must be finite and non-negative.
+		colors: Optional color, per-group color sequence, or label-to-color
+			mapping.
+		voxel_indices: Optional ``(n, 3)`` integer voxel indices to outline in
+			red. Must be supplied together with ``voxel_size``.
+		voxel_size: Side length of each voxel in the same coordinate units as
+			points. Must be supplied together with ``voxel_indices``.
+		point_size: Marker area in points squared; must be finite and
+			non-negative.
 		alpha: Marker opacity from 0 to 1.
 		title: Optional axes title.
-		axis_labels: Labels for the x, y, and z axes.
+		axis_labels: Three strings labeling the x, y, and z axes.
 		equal_aspect: Scale the 3D box to preserve equal coordinate units.
-		elev: Camera elevation angle in degrees.
-		azim: Camera azimuth angle in degrees.
+		elev: Camera elevation angle in degrees; must be finite.
+		azim: Camera azimuth angle in degrees; must be finite.
 
 	Returns:
 		The Matplotlib figure and 3D axes. The function does not display them.
+		When ``ax`` is provided, it is returned with the supplied figure.
 
 	Raises:
-		ValueError: If point data, plot options, or axes are invalid.
+		ValueError: If labels, point data, colors, voxel arguments, plot
+			options, or axes are invalid.
+		TypeError: If a numeric plot option is non-numeric or ``axis_labels``
+			is not a sized sequence.
 	"""
 	# Normalize both input forms so validation and plotting use one code path.
 	if isinstance(points, Mapping):
@@ -215,26 +256,34 @@ def export_voxel_counts(
 ) -> Path:
 	"""Export adjacent vertices, voxel counts, and the total score for a pair.
 
-	Rows are tagged as adjacent vertices, voxel counts, or the total-score
-	summary. Voxel coordinates mark each voxel's lower corner, calculated from
-	its integer indices and ``voxel_size``.
+	The output table has one row per adjacent vertex with
+	``record_type="adjacent_vertex"``, one row per shared voxel with
+	``record_type="voxel"``, and a final ``record_type="summary"`` row holding
+	``total_score``. Voxel coordinates mark each voxel's lower corner and are
+	calculated as ``voxel_index * voxel_size``. A timestamp is inserted into
+	the output filename before the suffix, and parent directories are created
+	as needed.
 
 	Args:
 		voxel_counts: The ``(voxel_min_counts, total_score)`` result returned by
 			``count_contact_vertices_by_voxel``.
-		output_path: Base destination with a ``.csv`` or ``.tsv`` suffix.
+		output_path: Base destination with a ``.csv`` or ``.tsv`` suffix. The
+			written filename receives an inserted timestamp but keeps this
+			suffix.
 		adjacent_vertices: Vertices selected for each neuron, in the same order
 			as ``neuron_ids``.
-		neuron_ids: The two body IDs identifying the compared neurons.
-		voxel_size: Cubic voxel side length in the same native coordinate units as
-			the mesh vertices.
+		neuron_ids: The two non-negative integer body IDs identifying the
+			compared neurons.
+		voxel_size: Cubic voxel side length in the same native coordinate units
+			as the mesh vertices; must be finite and strictly positive.
 
 	Returns:
-		The path to the written table.
+		The timestamped path to the written table.
 
 	Raises:
-		ValueError: If the result, pair data, path suffix, voxel size, indices,
-			or counts are invalid.
+		ValueError: If the result, pair data, path suffix, voxel size, voxel
+			keys, counts, neuron IDs, or total score are invalid.
+		TypeError: If ``output_path`` is not path-like.
 	"""
 	if not isinstance(voxel_counts, tuple) or len(voxel_counts) != 2:
 		raise ValueError("voxel_counts must be a (voxel_min_counts, total_score) pair")
@@ -392,33 +441,48 @@ def plot_3d_points_interactive(
 	title: str | None = None,
 	axis_labels: Sequence[str] = ("X", "Y", "Z"),
 ) -> go.Figure | tuple[Figure, Axes3D]:
-	"""Plot 3D point clouds with Plotly HTML or Matplotlib voxel outlines.
+	"""Plot 3D point clouds with Plotly HTML or Matplotlib figures.
 
-	Plotly remains the default and saves a standalone HTML file. Both backends
-	can optionally draw origin-aligned voxel indices as red wireframe cubes.
-	Voxel indices and point coordinates must use the same coordinate units after
-	scaling by ``voxel_size``. Plotly inserts a compact timestamp before the
-	requested HTML file extension.
+	Plotly is the default backend: it writes a standalone HTML file (without
+	opening it) and returns the figure. The Matplotlib backend delegates to
+	:func:`plot_3d_points` and returns its figure and axes. Both backends can
+	optionally draw origin-aligned voxel indices as red wireframe cubes. Each
+	cube spans ``voxel_index * voxel_size`` to ``(voxel_index + 1) *
+	voxel_size``, so the resulting coordinates use the same units as the
+	points. The Matplotlib backend does not accept ``output_html``. Plotly
+	inserts a timestamp before the requested HTML file extension.
 
 	Args:
 		points: An ``(n, 3)`` array, or a mapping of labels to such arrays.
-		output_html: Plotly base destination path with a ``.html`` or ``.htm`` suffix.
-			Required for the Plotly backend and not used by Matplotlib.
-		backend: ``"plotly"`` to save HTML or ``"matplotlib"`` to return a figure.
-		colors: Optional color, per-group color sequence, or label-to-color mapping.
-		voxel_indices: Optional integer voxel indices to outline as wireframe cubes.
-		voxel_size: Voxel side length in the point-coordinate units.
-		point_size: Marker diameter in pixels; must be finite and non-negative.
-		opacity: Marker opacity from 0 to 1.
+		output_html: Plotly base destination path with a ``.html`` or ``.htm``
+			suffix. Required for Plotly and rejected for Matplotlib.
+		backend: ``"plotly"`` to save HTML or ``"matplotlib"`` to return a
+			figure.
+		colors: Optional color, per-group color sequence, or label-to-color
+			mapping. A mapping requires labeled groups, and a sequence must have
+			one entry per group.
+		voxel_indices: Optional integer voxel indices to outline as wireframe
+			cubes. Must be supplied together with ``voxel_size``.
+		voxel_size: Voxel side length in the point-coordinate units. Must be
+			supplied together with ``voxel_indices``.
+		point_size: Marker size. For Plotly this is the marker diameter in
+			pixels; for Matplotlib it is forwarded as the scatter area in points
+			squared. Must be finite and non-negative.
+		opacity: Marker opacity from 0 to 1; forwarded as ``alpha`` for
+			Matplotlib.
 		title: Optional plot title.
-		axis_labels: Labels for the x, y, and z axes.
+		axis_labels: Three strings labeling the x, y, and z axes.
 
 	Returns:
-		For Plotly, the figure written to ``output_html``. For Matplotlib, a
-		``(fig, ax)`` pair.
+		For Plotly, the figure written to the timestamped HTML path. For
+		Matplotlib, the ``(fig, ax)`` pair returned by :func:`plot_3d_points`.
 
 	Raises:
-		ValueError: If the backend, point arrays, voxel overlay, or output path is invalid.
+		ValueError: If the backend, points, labels, colors, voxel arguments,
+			plot options, output path, or backend-specific argument combination
+			is invalid.
+		TypeError: If a numeric plot option is non-numeric, ``axis_labels`` is
+			not a sized sequence, or ``output_html`` is not path-like.
 	"""
 	if backend == "matplotlib":
 		if output_html is not None:

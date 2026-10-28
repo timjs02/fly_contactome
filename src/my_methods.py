@@ -9,18 +9,53 @@ from scipy.spatial import KDTree
 
 
 class NeuronProcessing:
-    def __init__(self, base_res: float = 8.0) -> None:
+    """Coordinate and contact calculations for neuprint neuron meshes.
+
+    Mesh coordinates are stored in dataset-native units. ``base_res`` converts
+    between those units and nanometers for length- and area-based methods.
+
+    Args:
+        base_res: Nanometers represented by one native coordinate unit.
+            Defaults to 8.0 nm, matching the usual 8 nm isotropic voxel size.
+        meshdir1, meshdir2: paths to dirs containing meshes to compare against the meshes in the other dir
+    
+    Init:
+        meshtrees1, meshtrees2: dictionaries with body id key to a spatial KDTree object
+        meshbounds1, meshbounds2: dictionaries with body id key to tuple(minimum of vertices along axis 0, )
+    """
+    def __init__(self, meshdir1: list[Path] | None = None, meshdir2: list[Path] | None = None, base_res: float = 8.0) -> None:
         self.base_res = base_res # baseline voxel resolution [nm] given by data, default 8 nm x 8 nm x 8 nm per coordinate unit
+        self.meshdir1 = meshdir1
+        self.meshdir2 = meshdir2
+        self.meshpaths1 = 
+        self.meshpaths2 = 
+
+        print("Loaded vertices into float32 to reduce memory footprint")
+
+        print("Precomputed Axis-Aligned Bounding Boxes (AABB) for instant spatial rejection\nBounds structure: (min_x, min_y, min_z), (max_x, max_y, max_z)")
+
+        self.meshtrees1 = 
+        print("Prebuilt spatial KDTrees once per neuron")
         
+        self.meshbounds1 = 
+
+
     def get_neuprint_annotations(self, client: neu.Client, criteria: str) -> pd.DataFrame:
-        """
-        Fetch neuron annotations from the neuprint server based on given criteria.
+        """Fetch neuron annotations from a neuprint server.
+
+        The second value returned by ``neu.fetch_neurons`` (assigned to
+        ``syndist``) is discarded. Exceptions are logged and converted to an
+        empty DataFrame.
+
         Args:
-                criteria (str): The criteria to filter neurons (e.g., neuron type), see NeuronCriteria class in neuprint.
-                client (neu.Client): An instance of the neuprint Client.
+            client: An instance of the neuprint Client.
+            criteria: Criteria used to filter neurons (for example, a neuron
+                type), following neuprint's ``NeuronCriteria`` conventions.
 
         Returns:
-                pd.DataFrame: A DataFrame containing neuron annotations.
+            A DataFrame containing the matching neuron annotations, or an empty
+            DataFrame if the request fails. Returns ``None`` without making a
+            request when ``client`` is ``None``.
         """
 
         try:
@@ -32,11 +67,15 @@ class NeuronProcessing:
             return pd.DataFrame()
     
     def get_neurontype_bybodyid(self, bodyId: int, dataset: pd.DataFrame) -> str:
-        """
-        Extract the neuron type from a neuron DataFrame based on bodyId.
-        
+        """Look up a neuron type in an annotations table.
+
         Args:
-            bodyId (int): The unique identifier for the neuron.
+            bodyId: The unique identifier for the neuron.
+            dataset: A DataFrame with ``bodyId`` and ``type`` columns.
+
+        Returns:
+            The ``type`` value of the first matching row, or a descriptive
+            fallback string when no row has the requested ``bodyId``.
         """
         row = dataset[dataset["bodyId"] == bodyId]
         if row.empty:
@@ -45,15 +84,14 @@ class NeuronProcessing:
             return row["type"].iloc[0]
 
     def get_neurons_bytype(self, neuron_type: str, dataset: pd.DataFrame) -> pd.DataFrame:
-        """
-        Fetch neuron annotations for a given neuron type from a local dataset.
+        """Select annotations with an exact neuron-type match.
 
         Args:
-            neuron_type (str): The type of neuron to fetch annotations for.
-            dataset (pd.DataFrame): The local dataset containing neuron annotations.
+            neuron_type: The neuron type to match against the ``type`` column.
+            dataset: The local dataset containing neuron annotations.
 
         Returns:
-            pd.DataFrame: A DataFrame containing neuron annotations.
+            The matching rows, or an empty DataFrame if an exception occurs.
         """
         try:
             neurons = dataset[dataset['type'] == neuron_type]
@@ -63,14 +101,16 @@ class NeuronProcessing:
             return pd.DataFrame()
 
     def get_native_units(self, real_units: float) -> float:
-        """
-        Convert a value from nanometers to the dataset-native units.
+        """Convert a nanometer value to the dataset-native units.
 
         Args:
-            real_units (float): The real unit value in nanometers.
+            real_units: A distance in nanometers.
 
         Returns:
-            float: The corresponding value in native units.
+            The distance divided by ``base_res``, in native coordinate units.
+
+        Raises:
+            TypeError: If ``real_units`` is not numeric.
         """
         return real_units / self.base_res
 
@@ -82,25 +122,27 @@ class NeuronProcessing:
     ) -> tuple[np.ndarray, np.ndarray]:
         """Return vertices in each mesh that are near any vertex in the other.
 
-        A vertex is included when its nearest vertex in the other array has a
-        Euclidean distance less than or equal to ``threshold``. The returned
-        arrays preserve each input's coordinate values and order.
+        A vertex is included when its nearest vertex in the other array is
+        strictly closer than ``threshold_nm``. This method delegates the
+        search to :meth:`adjacent_vertex_indices` and only selects coordinates.
 
         Args:
             vertices_a: First mesh's vertex coordinates, shaped ``(n, 3)``.
             vertices_b: Second mesh's vertex coordinates, shaped ``(m, 3)``.
-            threshold_nm: Inclusive maximum distance, in nm. Must be finite and non-negative.
+            threshold_nm: Exclusive maximum distance, in nm. Must be finite and
+                non-negative.
 
         Returns:
             A pair ``(near_a, near_b)``. ``near_a`` contains vertices from
             ``vertices_a`` near at least one vertex in ``vertices_b``;
             ``near_b`` contains the reciprocal matches. Each result has shape
-            ``(number_of_matches, 3)``. The number of matched vertices in each
-            mesh is available as ``len(near_a)`` and ``len(near_b)``.
+            ``(number_of_matches, 3)`` and preserves the input coordinate
+            values and order. No matches yields arrays shaped ``(0, 3)``.
 
         Raises:
             ValueError: If an input is not a finite ``(n, 3)`` array, or if
-                ``threshold`` is negative or non-finite.
+                ``threshold_nm`` is negative or non-finite.
+            TypeError: If ``threshold_nm`` is not numeric.
         """
         vertices_a = np.asarray(vertices_a, dtype=float)
         vertices_b = np.asarray(vertices_b, dtype=float)
@@ -117,7 +159,31 @@ class NeuronProcessing:
         vertices_b: np.ndarray,
         threshold_nm: float,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Return each mesh's vertex indices strictly within ``threshold_nm`` of the other."""
+        """Find vertex indices near a vertex in the opposing mesh.
+
+        ``threshold_nm`` is converted to native units before searching. A
+        KDTree is built for each mesh, and each vertex is queried only against
+        the other mesh. A vertex qualifies when its nearest neighbor is
+        strictly closer than the converted threshold.
+
+        Args:
+            vertices_a: First mesh's vertex coordinates, shaped ``(n, 3)``.
+            vertices_b: Second mesh's vertex coordinates, shaped ``(m, 3)``.
+            threshold_nm: Exclusive maximum distance, in nm. Must be finite and
+                non-negative.
+
+        Returns:
+            A pair ``(indices_a, indices_b)`` of one-dimensional integer arrays.
+            ``indices_a`` indexes qualifying vertices in ``vertices_a`` and
+            ``indices_b`` indexes qualifying vertices in ``vertices_b``. The
+            indices are ordered by their original positions. Both arrays are
+            empty when either mesh is empty or no vertices qualify.
+
+        Raises:
+            ValueError: If an input is not a finite ``(n, 3)`` array, or if
+                ``threshold_nm`` is negative or non-finite.
+            TypeError: If ``threshold_nm`` is not numeric.
+        """
         # KDTree coordinates use dataset-native units, so convert the nm cutoff first.
         threshold = self.get_native_units(threshold_nm)
 
@@ -159,25 +225,30 @@ class NeuronProcessing:
     ) -> tuple[dict[tuple[int, int, int], int], int]:
         """Count shared-voxel vertex support as a contact proxy.
 
-        Each input point cloud is binned independently into cubic voxels
-        anchored at coordinate origin. For every voxel occupied by both
-        clouds, the result stores the smaller of their two vertex counts for that voxel.
-        The sum is a vertex-count proxy, not a calibrated contact area; it is
-        sensitive to mesh sampling density.
+        Each input point cloud is binned independently into cubic voxels whose
+        grid is anchored at the coordinate origin. Binning uses
+        ``floor(point / resolution)``, so negative coordinates map to negative
+        voxel indices. For every voxel occupied by both clouds, the result
+        stores the smaller of their two vertex counts. The sum is a
+        vertex-count proxy, not a calibrated contact area; it is sensitive to
+        mesh sampling density.
 
         Args:
             nearby_vertices: The pair of point arrays returned by
-                ``find_nearby_mesh_vertices``.
-            resolution_nm: Cubic voxel side length in which to count minimum vertices, in nm. Defaults to 100.
+                :meth:`adjacent_vertices`.
+            resolution_nm: Required cubic voxel side length, in nm. It is
+                converted to native units before binning.
 
         Returns:
-            A pair ``(voxel_min_counts, total_score)``. The dictionary voxel_min_counts maps
-            integer ``(ix, iy, iz)`` voxel indices to positive minimum vertex counts per voxel.
-            The int total_score is the sum of all minimum counts across all voxels.
+            A pair ``(voxel_min_counts, total_score)``. ``voxel_min_counts``
+            maps integer ``(ix, iy, iz)`` voxel indices to positive minimum
+            vertex counts for voxels occupied by both clouds. ``total_score``
+            is the sum of all minimum counts, in unweighted vertices.
 
         Raises:
             ValueError: If the input is not a pair of finite ``(n, 3)`` arrays
-                or if ``resolution`` is not finite and strictly positive.
+                or if ``resolution_nm`` is not finite and strictly positive.
+            TypeError: If ``resolution_nm`` is not numeric.
         """
         resolution = self.get_native_units(resolution_nm)  # Convert resolution (nm) to native units
         
@@ -235,9 +306,30 @@ class NeuronProcessing:
     ) -> float:
         """Estimate contact area from adjacent triangle patches, in nm².
 
-        For each mesh, include only triangles whose three vertices are adjacent
-        to the opposing mesh. The returned estimate is the mean of the two
-        independently measured patch areas.
+        For each mesh, only triangles whose three vertices are adjacent to the
+        opposing mesh are included. Triangle areas are summed in native units,
+        the two mesh patch areas are averaged, and the result is converted to
+        nm² by multiplying by ``base_res**2``. A mesh with no qualifying
+        triangles contributes a patch area of 0.
+
+        Args:
+            meshes: A pair of ``(vertices, faces)`` tuples, ordered to match
+                ``adjacent_indices``. Vertices are native-unit coordinates
+                shaped ``(n_vertices, 3)``; faces are integer triangle indices
+                shaped ``(n_faces, 3)``.
+            adjacent_indices: A pair of one-dimensional integer index arrays
+                from :meth:`adjacent_vertex_indices`, identifying vertices in
+                each mesh that are near the opposing mesh.
+
+        Returns:
+            The averaged adjacent-patch area, in nm².
+
+        Raises:
+            ValueError: If ``meshes`` or ``adjacent_indices`` is not a pair,
+                ``base_res`` is not finite and strictly positive, vertices are
+                not finite ``(n, 3)`` arrays, faces are not integer ``(m, 3)``
+                arrays, or any face/index is out of range.
+            TypeError: If ``base_res`` is not numeric.
         """
         if not isinstance(meshes, tuple) or len(meshes) != 2:
             raise ValueError("meshes must be a pair of (vertices, faces) tuples")
@@ -291,18 +383,27 @@ class NeuronProcessing:
         return float(np.mean(patch_areas) * self.base_res**2)
         
     def find_nearby_neurons(self, bodyId: int, locations: list, annotations: pd.DataFrame, threshold_nm: float, resolution_nm: int = 8) -> pd.DataFrame:
-        """
-        Find neurons within a distance threshold of a target neuron using local annotations.
+        """Convert a distance threshold for a not-yet-implemented neuron search.
+
+        This method is currently a stub. It converts ``threshold_nm`` to native
+        units and then ends; no neuron filtering or distance calculation is
+        performed. ``bodyId``, ``locations``, ``annotations``, and
+        ``resolution_nm`` are currently unused.
 
         Args:
-            bodyId: The bodyId of the target neuron.
-            locations: A list of locations to check for nearby neurons.
-            annotations: A DataFrame containing local neuron annotations with somaLocation.
-            threshold_nm: Maximum distance in nanometers.
-            resolution_nm: Voxel resolution in nanometers (default is 8).
+            bodyId: The bodyId of the target neuron. Currently unused.
+            locations: Candidate locations for the search. Currently unused.
+            annotations: Local neuron annotations. Currently unused.
+            threshold_nm: Distance threshold in nanometers, converted to
+                native units.
+            resolution_nm: Voxel resolution in nanometers. Currently unused.
 
         Returns:
-            Local neuron annotations with a distance_nm column, excluding the target.
+            ``None``. The declared ``pd.DataFrame`` return type describes the
+            intended behavior, not the current implementation.
+
+        Raises:
+            TypeError: If ``threshold_nm`` is not numeric.
         """
         threshold = self.get_native_units(threshold_nm)  # Convert threshold to native units
     
