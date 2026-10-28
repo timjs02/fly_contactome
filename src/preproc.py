@@ -151,6 +151,13 @@ def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
         raise ValueError(f"No vertices found in OBJ file: {path}")
     return np.asarray(vertices, dtype=float)
 
+def get_all_mesh_paths(mesh_dir: Path) -> dict[int, str]:
+    return {
+        int(f.stem): str(f.resolve())
+        for f in mesh_dir.glob("*.obj")
+        if f.stem.isdigit()
+        } 
+
 def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
     """Load every mesh's vertices into memory.
 
@@ -166,9 +173,19 @@ def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
         ValueError: If any OBJ file has malformed or missing vertices.
     """
     return {
-        body_id: load_obj_vertices(path) 
-        for body_id, path in mesh_paths.items()
+        bid: np.asarray(load_obj_vertices(path), dtype=np.float32)
+        for bid, path in mesh_paths.items()
         }
+
+def preload_meshbounds(mesh_vertices: dict[int, np.ndarray]) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+    """
+        Precompute Axis-Aligned Bounding Boxes (AABB) for instant spatial rejection
+        Bounds structure: (min_x, min_y, min_z), (max_x, max_y, max_z)
+    """
+    return {
+        bid: (verts.min(axis=0), verts.max(axis=0))
+        for bid, verts in mesh_vertices.items() 
+    }
 
 def preload_meshtrees(mesh_vertices: dict[int, np.ndarray])-> dict[int, KDTree]:
     """Build a reusable balanced KDTree for each neuron's vertices.
