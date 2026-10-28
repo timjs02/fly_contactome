@@ -17,25 +17,36 @@ def load_dataset(
 ) -> pd.DataFrame:
     """Load a tabular dataset, optionally renaming columns using a JSON mapping.
 
-    CSV, TSV, text, Feather, and Parquet files (``.parquet`` or ``.pq``) are
-    supported. Without ``rename_map_path``, column names are left unchanged.
-    When provided, the JSON file must contain an object mapping existing column
-    names to their desired names, for example ``{"body_id": "bodyId",
-    "cell": "cell_type"}``.
+    Feather files are read with :func:`pandas.read_feather`, Parquet files
+    (``.parquet`` or ``.pq``) with :func:`pandas.read_parquet`, and CSV, TSV,
+    and text files with :func:`pandas.read_csv`. ``.txt`` files use automatic
+    separator detection, while any other suffix is also passed to
+    :func:`pandas.read_csv` with its default comma separator. Without
+    ``rename_map_path``, column names are left unchanged. When provided, the
+    JSON file must contain an object mapping existing column names to their
+    desired names, for example ``{"body_id": "bodyId", "cell": "cell_type"}``.
 
     Args:
-        path: Path to the CSV, TSV, text, Feather, or Parquet dataset.
+        path: Path to the tabular dataset.
         rename_map_path: Optional path to a JSON object mapping source column
             names to destination names.
         nan_check_columns: Optional list of column names used to filter rows;
             rows with a NaN value in any listed column are removed. Each column
-            must exist after any rename mapping is applied.
+            must be a string and exist after any rename mapping is applied.
 
     Returns:
         A DataFrame containing the loaded data after optional renaming and
-        cleanup. ``bodyId`` values are coerced to integers and rows with
-        missing values in ``nan_check_columns`` are dropped when that
-        argument is given.
+        cleanup. When a ``bodyId`` column exists, non-numeric values are
+        dropped and the remaining values are converted to integers. Rows with
+        missing values in ``nan_check_columns`` are also dropped when that
+        argument is given. The returned index is reset to be consecutive.
+
+    Raises:
+        FileNotFoundError: If the dataset or rename-map file does not exist.
+        ValueError: If the rename map is not a JSON object of string names, a
+            requested NaN-check column is missing, or the rename map is invalid
+            JSON.
+        TypeError: If ``nan_check_columns`` contains non-string entries.
     """
     # Resolve and validate the input path before selecting a reader.
     data_path = Path(path)
@@ -100,9 +111,12 @@ def load_dataset(
 def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
     """Read vertex coordinates from a Wavefront OBJ file.
 
+    Only ``v`` vertex records containing at least three coordinates are read.
+    The first three values after ``v`` are retained, while comments, faces,
+    normals, texture coordinates, and other records are ignored.
+
     Args:
-        obj_path: Path to the OBJ file. Only ``v`` vertex records are read;
-            faces, normals, and texture coordinates are ignored.
+        obj_path: Path to the OBJ file.
 
     Returns:
         A float NumPy array with shape ``(n_vertices, 3)``, containing the
@@ -138,13 +152,18 @@ def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
     return np.asarray(vertices, dtype=float)
 
 def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
-    """
-    saving memory by preloading all meshes given by mesh_paths
-    args:
-        mesh_paths == dict mapping int bodyids to local mesh path strings
-    
-    return:
-        dict mapping of body_id (int) to vertices (np.ndarray)
+    """Load every mesh's vertices into memory.
+
+    Args:
+        mesh_paths: Mapping from integer body IDs to local OBJ file paths.
+
+    Returns:
+        A mapping from each body ID to its ``(n_vertices, 3)`` float vertex
+        array, as returned by :func:`load_obj_vertices`.
+
+    Raises:
+        FileNotFoundError: If any OBJ file does not exist.
+        ValueError: If any OBJ file has malformed or missing vertices.
     """
     return {
         body_id: load_obj_vertices(path) 
@@ -152,12 +171,15 @@ def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
         }
 
 def preload_meshtrees(mesh_vertices: dict[int, np.ndarray])-> dict[int, KDTree]:
-    """
-    Pre-build KDTrees once per neuron (SciPy KDTree releases the GIL during queries)
-    args:
-        mesh_vertices == dict mapping bodyids to vertices (np.ndarray) 
-    return:
-        dict mapping of body_ids (int) to KDTree objects
+    """Build a reusable balanced KDTree for each neuron's vertices.
+
+    Args:
+        mesh_vertices: Mapping from integer body IDs to ``(n_vertices, 3)``
+            vertex arrays.
+
+    Returns:
+        A mapping from each body ID to a ``scipy.spatial.KDTree`` built from
+        its vertices with ``balanced_tree=True``.
     """
     return {
         body_id: KDTree(verts, balanced_tree=True)
@@ -178,13 +200,15 @@ async def fetch_mesh_via_sftp(
 
     Remote files are expected at ``{remote_root}/{neuron_type}/{body_id}.obj``
     and are saved beneath the same type-specific directory under ``local_root``.
-    Passing an empty ``meshes_by_type`` mapping checks the SSH connection only;
-    it does not start an SFTP session or access remote files.
+    Each local neuron-type directory is created as needed. Passing an empty
+    ``meshes_by_type`` mapping checks the SSH connection only; it does not start
+    an SFTP session, create local directories, or access remote files.
 
     Args:
         meshes_by_type: Mapping from neuron-type directory names to lists of
             integer body IDs whose OBJ meshes should be downloaded.
         remote_root: Remote directory containing the neuron-type directories.
+            A trailing slash is ignored.
         local_root: Local directory under which downloaded meshes are stored.
         host: SFTP server hostname.
         username: Account name used to authenticate with the server.
@@ -195,12 +219,16 @@ async def fetch_mesh_via_sftp(
 
     Returns:
         A nested mapping of neuron type to body ID to the downloaded local path.
+        Returns an empty mapping when ``meshes_by_type`` is empty.
 
     Raises:
-        RuntimeError: If AsyncSSH is not installed.
-        TypeError: If the mapping or its body-ID lists have invalid types.
+        RuntimeError: If the module-level ``asyncssh`` reference is ``None``.
+            Importing this module normally requires AsyncSSH; this check is
+            defensive.
+        TypeError: If the mapping, its keys, or its body-ID lists have invalid
+            types, or if a body ID is a boolean or non-integer.
         ValueError: If a neuron type is not a single directory name or a body
-            ID is not a non-negative integer.
+            ID is negative.
         Connection or transfer errors from AsyncSSH propagate to the caller.
     """
     # Require the optional SFTP library and a mapping before doing any work.
@@ -280,14 +308,16 @@ async def fetch_via_sftp(
     the destination directory already exists, the remote tree is merged into
     it instead of being nested inside it. A remote file is saved as
     ``local_root/<file name>``. Passing an empty ``paths`` list checks the
-    SSH connection only; it does not start an SFTP session or access remote
-    files.
+    SSH connection only; it does not start an SFTP session, create
+    ``local_root``, or access remote files.
 
     Args:
-        paths: Remote paths of the files or directories to download.
-        local_root: Local directory under which downloads are stored. It is
-            resolved to an absolute path and created, including any missing
-            parents, before anything is downloaded.
+        paths: Remote paths of the files or directories to download. Entries
+            must currently be ``str``; ``Path`` entries are rejected even
+            though the type annotation accepts them.
+        local_root: Local directory under which downloads are stored. When
+            ``paths`` is non-empty, it is resolved to an absolute path and
+            created, including any missing parents, before the transfer.
         host: SFTP server hostname.
         username: Account name used to authenticate with the server.
         password: Account password used to authenticate with the server.
@@ -297,14 +327,14 @@ async def fetch_via_sftp(
 
     Returns:
         A mapping of remote paths to the absolute local paths they were
-        downloaded to. It contains one entry per requested path (file or
-        directory) plus one entry per transferred file, keyed by the remote
-        path as reported by the server. Directories are not reported by the
-        underlying transfer, so empty directories are recreated locally but
-        are not keys in the mapping.
+        downloaded to. Entries are recorded from AsyncSSH's transfer progress
+        reports, so the mapping includes the requested files and any
+        directories reported during the recursive transfer, plus nested
+        transferred files. Empty directories are recreated locally but are not
+        keys in the mapping. Returns an empty mapping when ``paths`` is empty.
 
     Raises:
-        TypeError: If ``paths`` is not a list or holds non-``Path`` entries.
+        TypeError: If ``paths`` is not a list or holds non-``str`` entries.
         Connection or transfer errors from AsyncSSH propagate to the caller.
     """
     if not isinstance(paths, list):
@@ -318,7 +348,7 @@ async def fetch_via_sftp(
     downloads: dict[str, str] = {}
 
     def _record_transfer(srcpath: bytes, dstpath: bytes, copied: int, total: int) -> None:
-        """Map each transferred remote file to the local file it landed in."""
+        """Record each remote path reported by the recursive transfer."""
         downloads[os.fsdecode(srcpath)] = os.fsdecode(dstpath)
 
     # Pass credentials and use an explicit known-hosts file only when supplied.
