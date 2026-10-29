@@ -27,11 +27,13 @@ mesh_paths = {
     if f.stem.isdigit()
 }
 
-# 1. Load vertices into float32 to reduce memory footprint (~1.5 GB for 1,773 meshes)
-mesh_vertices = {
-    bid: np.asarray(preproc.load_obj_vertices(path), dtype=np.float32)
-    for bid, path in mesh_paths.items()
-}
+# 1. Preload compact vertex coordinates and triangle indices for area calculations.
+mesh_vertices: dict[int, np.ndarray] = {}
+mesh_faces: dict[int, np.ndarray] = {}
+for body_id, path in mesh_paths.items():
+    vertices, faces = preproc.load_obj_mesh(path)
+    mesh_vertices[body_id] = np.asarray(vertices, dtype=np.float32)
+    mesh_faces[body_id] = faces
 
 # 2. Precompute Axis-Aligned Bounding Boxes (AABB) for instant spatial rejection
 # Bounds structure: (min_x, min_y, min_z), (max_x, max_y, max_z)
@@ -70,7 +72,7 @@ def compare_pair_in_memory(
     processing: NeuronProcessing,
     threshold_native: float,
     voxel_size_nm: float,
-) -> tuple[int, int, int]:
+) -> tuple[int, int, int, float]:
     # (AABB check removed here because it was already validated in candidate_pairs)
     verts_a = mesh_vertices[body_id_a]
     verts_b = mesh_vertices[body_id_b]
@@ -78,20 +80,29 @@ def compare_pair_in_memory(
     tree_b = mesh_trees[body_id_b]
 
     dist_a, _ = tree_b.query(verts_a, k=1, distance_upper_bound=threshold_native)
-    near_a = verts_a[np.isfinite(dist_a)]
+    adjacent_indices_a = np.flatnonzero(np.isfinite(dist_a))
+    near_a = verts_a[adjacent_indices_a]
     if len(near_a) == 0:
-        return (body_id_a, body_id_b, 0)
+        return (body_id_a, body_id_b, 0, 0.0)
 
     dist_b, _ = tree_a.query(verts_b, k=1, distance_upper_bound=threshold_native)
-    near_b = verts_b[np.isfinite(dist_b)]
+    adjacent_indices_b = np.flatnonzero(np.isfinite(dist_b))
+    near_b = verts_b[adjacent_indices_b]
     if len(near_b) == 0:
-        return (body_id_a, body_id_b, 0)
+        return (body_id_a, body_id_b, 0, 0.0)
 
     _, total_score = processing.count_contact_vertices_by_voxel(
         (near_a, near_b),
         resolution_nm=voxel_size_nm,
     )
-    return (body_id_a, body_id_b, total_score)
+    contact_area_nm2 = processing.contact_area_adj_vert(
+        (
+            (verts_a, mesh_faces[body_id_a]),
+            (verts_b, mesh_faces[body_id_b]),
+        ),
+        (adjacent_indices_a, adjacent_indices_b),
+    )
+    return (body_id_a, body_id_b, total_score, contact_area_nm2)
 
 
 # -------------------------------------------------------------------------
@@ -138,8 +149,8 @@ for thresh_nm in threshold_candidates:
             ]
 
             for future in as_completed(futures):
-                body_a, body_b, score = future.result()
-                if score > 0:
+                body_a, body_b, score, contact_area_nm2 = future.result()
+                if score > 0 or contact_area_nm2 > 0:
                     contact_count += 1
                     all_contact_records.append(
                         {
@@ -147,7 +158,8 @@ for thresh_nm in threshold_candidates:
                             "threshold_nm": thresh_nm,
                             "body_id_a": body_a,
                             "body_id_b": body_b,
-                            "score": score
+                            "score": score,
+                            "contact_area_nm2": contact_area_nm2,
                         }
                     )
 
@@ -165,12 +177,20 @@ if all_contact_records:
 
     # 1. Compute parametric & non-parametric distribution statistics
     group_columns = ["threshold_nm", "voxel_size_nm"]
-    grouped_scores = df_pairs.groupby(group_columns)["score"]
+    grouped = df_pairs.groupby(group_columns)
+    grouped_scores = grouped["score"]
+    grouped_areas = grouped["contact_area_nm2"]
     stats_df = grouped_scores.describe()
 
     # 2. Append additional distribution metrics (total sum and IQR)
     stats_df["total_score"] = grouped_scores.sum()
     stats_df["iqr"] = stats_df["75%"] - stats_df["25%"]
+    area_stats = grouped_areas.describe().drop(columns="count").add_prefix("contact_area_")
+    stats_df = stats_df.join(area_stats)
+    stats_df["contact_area_total_nm2"] = grouped_areas.sum()
+    stats_df["contact_area_iqr_nm2"] = (
+        stats_df["contact_area_75%"] - stats_df["contact_area_25%"]
+    )
 
     # 3. Clean up column names and index for reporting
     stats_df = stats_df.reset_index().rename(
@@ -187,6 +207,13 @@ if all_contact_records:
             "max": "max_score",
             "total_score": "total_score_sum",
             "iqr": "iqr_score",
+            "contact_area_mean": "mean_contact_area_nm2",
+            "contact_area_std": "std_contact_area_nm2",
+            "contact_area_min": "min_contact_area_nm2",
+            "contact_area_25%": "q25_contact_area_nm2",
+            "contact_area_50%": "median_contact_area_nm2",
+            "contact_area_75%": "q75_contact_area_nm2",
+            "contact_area_max": "max_contact_area_nm2",
         }
     )
 
@@ -196,14 +223,23 @@ if all_contact_records:
         "voxel_size_nm",
         "contacting_pairs",
         "total_score_sum",
+        "contact_area_total_nm2",
         "mean_score",
         "std_score",
         "median_score",
         "iqr_score",
+        "mean_contact_area_nm2",
+        "std_contact_area_nm2",
+        "median_contact_area_nm2",
+        "contact_area_iqr_nm2",
         "min_score",
         "q25_score",
         "q75_score",
         "max_score",
+        "min_contact_area_nm2",
+        "q25_contact_area_nm2",
+        "q75_contact_area_nm2",
+        "max_contact_area_nm2",
     ]
     stats_df = stats_df[column_order]
 

@@ -27,8 +27,12 @@ def test_compare_downloaded_meshes_exports_each_unique_pair_once(tmp_path):
         mesh_path.write_text(
             "".join(
                 f"v {x + offset} {y + offset} {z + offset}\n"
-                for x, y, z in ((1.0, 1.0, 1.0), (2.0, 2.0, 2.0))
-            ),
+                for x, y, z in (
+                    (1.0, 1.0, 1.0),
+                    (2.0, 1.0, 1.0),
+                    (1.0, 2.0, 1.0),
+                )
+            ) + "f 1 2 3\n",
             encoding="utf-8",
         )
         mesh_paths[body_id] = str(mesh_path)
@@ -53,9 +57,11 @@ def test_compare_downloaded_meshes_exports_each_unique_pair_once(tmp_path):
     with exports[0].open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     assert [row["record_type"] for row in rows] == [
-        "adjacent_vertex", "adjacent_vertex", "adjacent_vertex", "adjacent_vertex", "voxel", "summary"
+        "adjacent_vertex", "adjacent_vertex", "adjacent_vertex",
+        "adjacent_vertex", "adjacent_vertex", "adjacent_vertex", "voxel", "summary"
     ]
-    assert rows[-1]["total_score"] == "2"
+    assert rows[-1]["total_score"] == "3"
+    assert rows[-1]["contact_area_nm2"] == "0.5"
 
 
 def test_compare_downloaded_meshes_reports_missing_mesh_paths(tmp_path):

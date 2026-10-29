@@ -9,6 +9,7 @@ import math
 from pathlib import Path
 import re
 from typing import Sequence
+import numpy as np
 from navis.interfaces import neuprint as neu
 
 from my_methods import NeuronProcessing
@@ -25,12 +26,14 @@ def compare_mesh_pair(
     neuron_type: str,
     body_id_a: int,
     body_id_b: int,
-    vertices_a,
-    vertices_b,
+    vertices_a: np.ndarray,
+    vertices_b: np.ndarray,
     processing: NeuronProcessing,
     output_directory: str | Path,
     threshold_nm: float = 50.0,
     voxel_size_nm: float = 400.0,
+    faces_a: np.ndarray | None = None,
+    faces_b: np.ndarray | None = None,
 ) -> Path:
     """Compare one unordered mesh pair and export its tagged records."""
     if body_id_a == body_id_b:
@@ -38,25 +41,40 @@ def compare_mesh_pair(
     if body_id_a > body_id_b:
         body_id_a, body_id_b = body_id_b, body_id_a
         vertices_a, vertices_b = vertices_b, vertices_a
+        faces_a, faces_b = faces_b, faces_a
 
-    adjacent_vertices = processing.adjacent_vertices(
+    adjacent_indices = processing.adjacent_vertex_indices(
         vertices_a,
         vertices_b,
         threshold_nm=threshold_nm,
     )
+    adjacent_vertices = (vertices_a[adjacent_indices[0]], vertices_b[adjacent_indices[1]])
     voxel_counts = processing.count_contact_vertices_by_voxel(
         adjacent_vertices,
         resolution_nm=voxel_size_nm,
     )
+    contact_area_nm2 = None
+    if faces_a is not None and faces_b is not None:
+        contact_area_nm2 = processing.contact_area_adj_vert(
+            ((vertices_a, faces_a), (vertices_b, faces_b)),
+            adjacent_indices,
+        )
+    elif faces_a is not None or faces_b is not None:
+        raise ValueError("faces_a and faces_b must either both be provided or both be omitted")
 
     #safe_type = _safe_filename_part(neuron_type)
-    output_path = Path(output_directory) / f"{neuron_type}_comp / f"{body_id_a}_{body_id_b}_contact.csv"
+    output_path = (
+        Path(output_directory)
+        / f"{neuron_type}_comp"
+        / f"{body_id_a}_{body_id_b}_contact.csv"
+    )
     return postproc.export_voxel_counts(
         voxel_counts,
         output_path,
         adjacent_vertices=adjacent_vertices,
         neuron_ids=(body_id_a, body_id_b),
         voxel_size=processing.get_native_units(voxel_size_nm),
+        contact_area_nm2=contact_area_nm2,
     )
 
 
@@ -77,9 +95,9 @@ def compare_downloaded_meshes(
 
     exports = []
     for index_a, body_id_a in enumerate(ordered_ids[:-1]):
-        vertices_a = preproc.load_obj_vertices(mesh_paths[body_id_a])
+        vertices_a, faces_a = preproc.load_obj_mesh(mesh_paths[body_id_a])
         for body_id_b in ordered_ids[index_a + 1 :]:
-            vertices_b = preproc.load_obj_vertices(mesh_paths[body_id_b])
+            vertices_b, faces_b = preproc.load_obj_mesh(mesh_paths[body_id_b])
             output_path = compare_mesh_pair(
                 neuron_type,
                 body_id_a,
@@ -90,12 +108,14 @@ def compare_downloaded_meshes(
                 output_directory,
                 threshold_nm=threshold_nm,
                 voxel_size_nm=voxel_size_nm,
+                faces_a=faces_a,
+                faces_b=faces_b,
             )
             exports.append(output_path)
             logging.info("Exported %s vs %s to %s", body_id_a, body_id_b, output_path)
     return exports
 
-def main(argv: Sequence[str] | None = None) -> int:
+async def main(argv: Sequence[str] | None = None) -> int:
     
     with open("../data/run2.0/Mi1_body_ids.txt") as fd: body_ids: list[int] = list(map(int, fd.readlines()))
     # type - mesh mapping
@@ -133,11 +153,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     out_local = "../data/run2.0/"
     nt = "Mi1"
 
-    exports = compare_downloaded_meshes(neuron_type=nt, body_ids= , mesh_paths= processing=nc)
+    exports = compare_downloaded_meshes(
+        neuron_type=nt,
+        body_ids=body_ids,
+        mesh_paths=dl["Mi1_meshes"],
+        processing=nc,
+        output_directory=out_local,
+    )
 
     logging.info("Finished: %d pair exports written", len(exports))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(asyncio.run(main()))

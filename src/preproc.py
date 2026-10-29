@@ -159,6 +159,55 @@ def get_all_mesh_paths(mesh_dir: Path) -> dict[int, str]:
         if f.stem.isdigit()
     }
     return mesh_paths
+def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
+    """Read vertex coordinates and triangulated faces from a Wavefront OBJ file.
+
+    Positive and negative OBJ vertex indices are supported. Polygonal faces
+    are triangulated as a fan while preserving their original winding.
+    """
+    path = Path(obj_path)
+    if not path.exists():
+        raise FileNotFoundError(f"Mesh file not found: {path}")
+
+    vertices: list[list[float]] = []
+    faces: list[list[int]] = []
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            parts = stripped.split()
+            if parts[0] == "v" and len(parts) >= 4:
+                try:
+                    vertices.append([float(parts[1]), float(parts[2]), float(parts[3])])
+                except ValueError as exc:
+                    raise ValueError(f"Malformed vertex in OBJ file {path}: {stripped}") from exc
+            elif parts[0] == "f":
+                if len(parts) < 4:
+                    raise ValueError(f"Malformed face in OBJ file {path}: {stripped}")
+                face_indices = []
+                for part in parts[1:]:
+                    try:
+                        obj_index = int(part.split("/", 1)[0])
+                    except ValueError as exc:
+                        raise ValueError(f"Malformed face in OBJ file {path}: {stripped}") from exc
+                    if obj_index == 0:
+                        raise ValueError(f"Invalid zero-based OBJ face index in {path}: {stripped}")
+                    vertex_index = obj_index - 1 if obj_index > 0 else len(vertices) + obj_index
+                    if vertex_index < 0 or vertex_index >= len(vertices):
+                        raise ValueError(f"OBJ face index out of range in {path}: {stripped}")
+                    face_indices.append(vertex_index)
+
+                for index in range(1, len(face_indices) - 1):
+                    faces.append([face_indices[0], face_indices[index], face_indices[index + 1]])
+
+    if not vertices:
+        raise ValueError(f"No vertices found in OBJ file: {path}")
+    return (
+        np.asarray(vertices, dtype=float),
+        np.asarray(faces, dtype=np.int32).reshape((-1, 3)),
+    )
+
 def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
     """Load every mesh's vertices into memory.
 

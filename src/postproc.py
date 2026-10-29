@@ -251,8 +251,9 @@ def export_voxel_counts(
 	adjacent_vertices: tuple[np.ndarray, np.ndarray],
 	neuron_ids: tuple[int, int],
 	voxel_size: float,
+	contact_area_nm2: float | None = None,
 ) -> Path:
-	"""Export adjacent vertices, voxel counts, and the total score for a pair.
+	"""Export adjacent vertices, voxel counts, and pair summary metrics.
 
 	The output table has one row per adjacent vertex with
 	``record_type="adjacent_vertex"``, one row per shared voxel with
@@ -315,6 +316,15 @@ def export_voxel_counts(
 		raise ValueError("voxel_size must be finite and strictly positive") from error
 	if not np.isfinite(voxel_size) or voxel_size <= 0:
 		raise ValueError("voxel_size must be finite and strictly positive")
+	if contact_area_nm2 is not None:
+		if isinstance(contact_area_nm2, (bool, np.bool_)):
+			raise ValueError("contact_area_nm2 must be finite and non-negative")
+		try:
+			contact_area_nm2 = float(contact_area_nm2)
+		except (TypeError, ValueError) as error:
+			raise ValueError("contact_area_nm2 must be finite and non-negative") from error
+		if not np.isfinite(contact_area_nm2) or contact_area_nm2 < 0:
+			raise ValueError("contact_area_nm2 must be finite and non-negative")
 
 	point_arrays = []
 	for name, points in zip(("vertices_a", "vertices_b"), adjacent_vertices):
@@ -355,6 +365,7 @@ def export_voxel_counts(
 					"voxel_corner_z": "",
 					"min_vertex_count": "",
 					"total_score": "",
+					"contact_area_nm2": "",
 				}
 			)
 
@@ -382,6 +393,7 @@ def export_voxel_counts(
 				"voxel_corner_z": k * voxel_size,
 				"min_vertex_count": count,
 				"total_score": "",
+				"contact_area_nm2": "",
 			}
 		)
 	rows.append(
@@ -398,6 +410,9 @@ def export_voxel_counts(
 			"voxel_corner_z": "",
 			"min_vertex_count": "",
 			"total_score": total_score,
+			"contact_area_nm2": (
+				contact_area_nm2 if contact_area_nm2 is not None else ""
+			),
 		}
 	)
 
@@ -415,6 +430,7 @@ def export_voxel_counts(
 		"voxel_corner_z",
 		"min_vertex_count",
 		"total_score",
+		"contact_area_nm2",
 	)
 	with path.open("w", newline="", encoding="utf-8") as handle:
 		writer = csv.DictWriter(handle, fieldnames=fieldnames, delimiter=delimiter)
