@@ -24,6 +24,7 @@ def main(meshdir1: Path, meshdir2: Path, threshold_candidates_nm, voxel_sizes_nm
     else:
         print("no mesh dir given!")
         return 1
+
     all_contact_records: list[dict] = []
     
     print(f"\nTotal potential pairwise combinations: {len(all_pairs):,}")
@@ -76,28 +77,37 @@ def main(meshdir1: Path, meshdir2: Path, threshold_candidates_nm, voxel_sizes_nm
 
             print(f"  -> Found {contact_count:,} contacting pairs.")
 
-    if meshdir1:
-        export_dir = meshdir1.parent / "exports"
+    if meshdir1 and meshdir2:
+        export_dir = meshdir1.parent / "exports" / f"{meshdir1.stem + meshdir2.stem}"
         export_dir.mkdir(parents=True, exist_ok=True)
         postproc.comparison_report(export_dir, all_contact_records)
+        return 0
 
-    elif meshdir2:
-        export_dir = meshdir2.parent / "exports"
+    elif meshdir1:
+        export_dir = meshdir1.parent / "exports" / meshdir1.stem
         export_dir.mkdir(parents=True, exist_ok=True)
         postproc.comparison_report(export_dir, all_contact_records)
+        return 0
+        
+    elif meshdir2:
+        export_dir = meshdir2.parent / "exports" / meshdir2.stem
+        export_dir.mkdir(parents=True, exist_ok=True)
+        postproc.comparison_report(export_dir, all_contact_records)
+        return 0
     
-    return 0
+    else:
+        return 1
 
 if __name__ == "__main__":
     t0 = time.time()
-    
-    p1 = Path("../data/meshes/Dm4_meshes").resolve()
-    p2 = Path("../data/meshes/L3_meshes").resolve()
+    PROJECT_ROOT = Path(__file__).resolve().parent.parent
+    meshdir1 = PROJECT_ROOT / "data" / "meshes" / "Dm4_meshes"
+    meshdir2 = PROJECT_ROOT / "data" / "meshes" / "L3_meshes"
     
     threshold_candidates = [25.0, 50.0, 75.0, 100.0]  # in nm
     voxel_sizes_nm = [200.0, 400.0]
 
-    main(p1, p2, threshold_candidates, voxel_sizes_nm)
+    main(meshdir1, meshdir2, threshold_candidates, voxel_sizes_nm)
 
     t1 = time.time()
     print(f"{t1-t0} s total execution time")

@@ -152,12 +152,13 @@ def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
     return np.asarray(vertices, dtype=float)
 
 def get_all_mesh_paths(mesh_dir: Path) -> dict[int, str]:
-    return {
+    # Use rglob so nested {neuron_type}/{body_id}.obj directories are also found
+    mesh_paths = {
         int(f.stem): str(f.resolve())
-        for f in mesh_dir.glob("*.obj")
+        for f in mesh_dir.rglob("*.obj")
         if f.stem.isdigit()
-        } 
-
+    }
+    return mesh_paths
 def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
     """Load every mesh's vertices into memory.
 
