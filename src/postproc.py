@@ -435,7 +435,7 @@ def comparison_report(
         # 1. Compute parametric & non-parametric distribution statistics
         group_columns = ["threshold_nm", "voxel_size_nm"]
         grouped_scores = df_pairs.groupby(group_columns)["score"]
-        grouped_areas = df_pairs.groupby(group_columns)["max_contact_score"]
+        grouped_areas = df_pairs.groupby(group_columns)["max_contact_area"]
 
         stats_score_df = grouped_scores.describe()
         stats_areas_df = grouped_areas.describe()
