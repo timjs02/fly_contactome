@@ -7,7 +7,6 @@ import navis.interfaces.neuprint as neu
 from scipy.spatial import KDTree
 
 import preproc
-from postproc import _timestamped_path
 
 class NeuronProcessing:
     """Coordinate neuron meshes.
@@ -254,6 +253,8 @@ class NeuronComp(NeuronProcessing):
         
         if self.meshpaths2 is not None:
             self.mesh_verts2: dict[int, np.ndarray] = preproc.preload_meshes(self.meshpaths2)
+        #print(self.meshpaths1)
+        #print(self.meshpaths2)
         print("Loaded vertices into float32 to reduce memory footprint")
 
         self.meshbounds1: dict[int, tuple[np.ndarray, np.ndarray]] = preproc.preload_meshbounds(self.mesh_verts1)
