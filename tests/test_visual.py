@@ -164,6 +164,7 @@ def test_export_voxel_counts_writes_corner_coordinates_counts_and_total(tmp_path
         adjacent_vertices=adjacent_vertices,
         neuron_ids=(61997, 117461),
         voxel_size=100.0,
+        contact_area_nm2=12.5,
     )
 
     assert result_path.parent == output_path.parent
@@ -174,7 +175,7 @@ def test_export_voxel_counts_writes_corner_coordinates_counts_and_total(tmp_path
     assert list(rows[0]) == [
         "record_type", "neuron_a_body_id", "neuron_b_body_id", "vertex_body_id",
         "vertex_x", "vertex_y", "vertex_z", "voxel_corner_x", "voxel_corner_y",
-        "voxel_corner_z", "min_vertex_count", "total_score",
+        "voxel_corner_z", "min_vertex_count", "total_score", "contact_area_nm2",
     ]
     assert [row["record_type"] for row in rows] == [
         "adjacent_vertex", "adjacent_vertex", "adjacent_vertex", "voxel", "voxel", "summary"
@@ -195,6 +196,7 @@ def test_export_voxel_counts_writes_corner_coordinates_counts_and_total(tmp_path
         for row in rows[3:5]
     ] == [("-100.0", "0.0", "200.0", "3"), ("0.0", "100.0", "-100.0", "1")]
     assert rows[-1]["total_score"] == "9"
+    assert rows[-1]["contact_area_nm2"] == "12.5"
 
 
 def test_export_voxel_counts_writes_summary_for_empty_mapping(tmp_path):

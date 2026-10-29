@@ -486,7 +486,11 @@ class NeuronComp(NeuronProcessing):
             raise ValueError("meshes must be a pair of (vertices, faces) tuples")
         if not isinstance(adjacent_indices, tuple) or len(adjacent_indices) != 2:
             raise ValueError("adjacent_indices must be a pair of index arrays")
-        if not np.isfinite(self.base_res) or self.base_res <= 0:
+        try:
+            base_res = float(self.base_res)
+        except (TypeError, ValueError) as error:
+            raise ValueError("base_res must be finite and strictly positive") from error
+        if not np.isfinite(base_res) or base_res <= 0:
             raise ValueError("base_res must be finite and strictly positive")
 
         patch_areas = []
@@ -498,10 +502,15 @@ class NeuronComp(NeuronProcessing):
             if not isinstance(mesh, tuple) or len(mesh) != 2:
                 raise ValueError(f"{name} must be a (vertices, faces) tuple")
             vertices, faces = mesh
-            vertices = np.asarray(vertices, dtype=float)
+            vertices = np.asarray(vertices)
             faces = np.asarray(faces)
             if vertices.ndim != 2 or vertices.shape[1] != 3:
                 raise ValueError(f"{name} vertices must have shape (n_vertices, 3)")
+            if not np.issubdtype(vertices.dtype, np.number) or np.issubdtype(
+                vertices.dtype,
+                np.complexfloating,
+            ):
+                raise ValueError(f"{name} vertices must be real numeric coordinates")
             if not np.isfinite(vertices).all():
                 raise ValueError(f"{name} vertices must contain only finite coordinates")
             if faces.ndim != 2 or faces.shape[1] != 3:
@@ -529,7 +538,10 @@ class NeuronComp(NeuronProcessing):
                 triangles[:, 1] - triangles[:, 0],
                 triangles[:, 2] - triangles[:, 0],
             )
-            patch_areas.append(float(np.linalg.norm(cross_products, axis=1).sum() / 2.0))
+            patch_area = float(np.linalg.norm(cross_products, axis=1).sum() / 2.0)
+            if not np.isfinite(patch_area):
+                raise ValueError(f"{name} adjacent triangle area is not finite")
+            patch_areas.append(patch_area)
 
         return float(np.mean(patch_areas) * self.base_res**2)
     
