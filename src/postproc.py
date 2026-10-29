@@ -7,6 +7,7 @@ import logging
 
 import numpy as np
 import matplotlib.pyplot as plt
+import pandas as pd
 from matplotlib.figure import Figure
 from mpl_toolkits.mplot3d.art3d import Line3DCollection
 from mpl_toolkits.mplot3d.axes3d import Axes3D
@@ -26,7 +27,6 @@ def _timestamped_path(path: str | Path) -> Path:
 	path = Path(path)
 	timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
 	return path.with_name(f"{path.stem}_{timestamp}{path.suffix}")
-
 
 def _voxel_wireframe_geometry(
 	voxel_indices: np.ndarray | None,
@@ -98,7 +98,6 @@ def _voxel_wireframe_geometry(
 	voxel_corners = indices[:, None, :] * voxel_size + corner_offsets[None, :, :] * voxel_size
 	segments = voxel_corners[:, edge_indices, :].reshape(-1, 2, 3)
 	return voxel_corners.reshape(-1, 3), segments
-
 
 def plot_3d_points(
 	points: np.ndarray | Mapping[str, np.ndarray],
@@ -244,7 +243,6 @@ def plot_3d_points(
 		ax.set_box_aspect(spans)
 
 	return fig, ax
-
 
 def export_voxel_counts(
 	voxel_counts: tuple[Mapping[tuple[int, int, int], int], int],
@@ -427,6 +425,117 @@ def export_voxel_counts(
 
 	return path
 
+def comparison_report(
+    export_dir: Path,
+    all_contact_records: list[dict]
+) -> None:
+    if all_contact_records:
+        df_pairs = pd.DataFrame(all_contact_records)
+
+        # 1. Compute parametric & non-parametric distribution statistics
+        group_columns = ["threshold_nm", "voxel_size_nm"]
+        grouped_scores = df_pairs.groupby(group_columns)["score"]
+        grouped_areas = df_pairs.groupby(group_columns)["max_contact_score"]
+
+        stats_score_df = grouped_scores.describe()
+        stats_areas_df = grouped_areas.describe()
+
+        # 2. Append additional distribution metrics (total sum and IQR)
+        stats_score_df["total_score"] = grouped_scores.sum()
+        stats_score_df["iqr"] = stats_score_df["75%"] - stats_score_df["25%"]
+
+        stats_areas_df["total_score"] = grouped_areas.sum()
+        stats_areas_df["iqr"] = stats_areas_df["75%"] - stats_areas_df["25%"]
+
+        # 3. Clean up column names and index for reporting
+        stats_score_df = stats_score_df.reset_index().rename(
+            columns={
+                "count": "contacting_pairs",
+                "mean": "mean_score",
+                "std": "std_score",
+                "min": "min_score",
+                "25%": "q25_score",
+                "50%": "median_score",
+                "75%": "q75_score",
+                "max": "max_score",
+                "total_score": "total_score_sum",
+                "iqr": "iqr_score",
+            }
+        )
+
+        stats_areas_df = stats_areas_df.drop(columns=["count"]).reset_index().rename(
+            columns={
+                "mean": "mean_max_area_nm2",
+                "std": "std_max_area_nm2",
+                "min": "min_max_area_nm2",
+                "25%": "q25_max_area_nm2",
+                "50%": "median_max_area_nm2",
+                "75%": "q75_max_area_nm2",
+                "max": "max_max_area_nm2",
+                "total_score": "total_max_area_nm2_sum",
+                "iqr": "iqr_max_area_nm2",
+            }
+        )
+
+        # Convert integer counts before merging
+        stats_score_df["contacting_pairs"] = stats_score_df["contacting_pairs"].astype(int)
+        stats_score_df["total_score_sum"] = stats_score_df["total_score_sum"].astype(int)
+
+        # Merge both summary tables into a single DataFrame
+        summary_df = pd.merge(
+            stats_score_df,
+            stats_areas_df,
+            on=group_columns,
+            how="inner",
+        )
+
+        # Reorder columns logically: grouping -> sample size -> voxel scores -> surface areas
+        column_order = [
+            "threshold_nm",
+            "voxel_size_nm",
+            "contacting_pairs",
+			# Max surface area metrics (nm²)
+            "total_max_area_nm2_sum",
+            "mean_max_area_nm2",
+            "std_max_area_nm2",
+            "median_max_area_nm2",
+            "iqr_max_area_nm2",
+            "min_max_area_nm2",
+            "q25_max_area_nm2",
+            "q75_max_area_nm2",
+            "max_max_area_nm2",
+            # Voxel score metrics
+            "total_score_sum",
+            "mean_score",
+            "std_score",
+            "median_score",
+            "iqr_score",
+            "min_score",
+            "q25_score",
+            "q75_score",
+            "max_score"
+        ]
+        summary_df = summary_df[column_order]
+
+        # 4. Export artifacts to disk
+        summary_csv_path = _timestamped_path(export_dir / "threshold_sweep_summary.csv")
+        pairs_csv_path = _timestamped_path(export_dir / "all_contacting_pairs.csv")
+
+        summary_df.to_csv(summary_csv_path, index=False)
+        df_pairs.to_csv(pairs_csv_path, index=False)
+
+        print("\n" + "=" * 110)
+        print("THRESHOLD SWEEP DISTRIBUTION SUMMARY (VOXEL SCORE & MAX SURFACE AREA [nm²])")
+        print("=" * 110)
+        pd.set_option("display.max_columns", None)
+        pd.set_option("display.width", 1000)
+        print(summary_df.to_string(index=False))
+        print("=" * 110)
+        print(f"Combined summary table exported to: {summary_csv_path}")
+        print(f"Raw contact records exported to: {pairs_csv_path}")
+
+    else:
+        print("\nNo contact pairs detected across the evaluated thresholds.")
 
 def plot_3d_points_interactive(
 	points: np.ndarray | Mapping[str, np.ndarray],
