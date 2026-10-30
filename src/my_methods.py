@@ -243,26 +243,38 @@ class NeuronComp(NeuronProcessing):
     """
     def __init__(self, meshdir1: Path | None = None, meshdir2: Path | None = None, base_res: float = 8.0) -> None:
         self.base_res = base_res # baseline voxel resolution [nm] given by data, default 8 nm x 8 nm x 8 nm per coordinate unit
-        if meshdir1 is not None:
+        if meshdir1:
             self.meshpaths1 = preproc.get_all_mesh_paths(meshdir1)
-        if meshdir2 is not None:
+        if meshdir2:
             self.meshpaths2 = preproc.get_all_mesh_paths(meshdir2) 
 
-        if self.meshpaths1 is not None:
+        if self.meshpaths1:
             self.mesh_verts1: dict[int, np.ndarray] = preproc.preload_meshes(self.meshpaths1)
         
-        if self.meshpaths2 is not None:
+        if self.meshpaths2:
             self.mesh_verts2: dict[int, np.ndarray] = preproc.preload_meshes(self.meshpaths2)
         #print(self.meshpaths1)
         #print(self.meshpaths2)
         print("Loaded vertices into float32 to reduce memory footprint")
 
-        self.meshbounds1: dict[int, tuple[np.ndarray, np.ndarray]] = preproc.preload_meshbounds(self.mesh_verts1)
-        self.meshbounds2: dict[int, tuple[np.ndarray, np.ndarray]] = preproc.preload_meshbounds(self.mesh_verts2)
+        if self.mesh_verts1:
+            self.meshbounds1: dict[int, tuple[np.ndarray, np.ndarray]] = preproc.preload_meshbounds(self.mesh_verts1)
+            if self.mesh_verts2:
+                self.meshbounds2: dict[int, tuple[np.ndarray, np.ndarray]] = preproc.preload_meshbounds(self.mesh_verts2)
+        if self.mesh_verts2:
+            self.meshbounds2: dict[int, tuple[np.ndarray, np.ndarray]] = preproc.preload_meshbounds(self.mesh_verts2)
+            if self.mesh_verts1:
+                self.meshbounds1: dict[int, tuple[np.ndarray, np.ndarray]] = preproc.preload_meshbounds(self.mesh_verts1)
         print("Precomputed Axis-Aligned Bounding Boxes (AABB) for instant spatial rejection\nBounds structure: (min_x, min_y, min_z), (max_x, max_y, max_z)")
 
-        self.meshtrees1: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts1)
-        self.meshtrees2: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts2)
+        if self.mesh_verts1:
+            self.meshtrees1: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts1)
+            if self.mesh_verts2:
+                self.meshtrees2: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts2)
+        if self.mesh_verts2:
+            self.meshtrees2: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts1)
+            if self.mesh_verts1:
+                self.meshtrees1: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts2)
         print("Prebuilt spatial KDTrees once per neuron")
     
     def adjacent_vertices(
