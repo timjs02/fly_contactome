@@ -674,7 +674,7 @@ class NeuronComp(NeuronProcessing):
             body_id_a, body_id_b, threshold_native
         )
 
-        _, total_contact_score = self.count_contact_vertices_by_voxel(
+        voxel_min_counts, total_contact_score = self.count_contact_vertices_by_voxel(
             body_id_a, 
             body_id_b,
             (indices_a, indices_b),
