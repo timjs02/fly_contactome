@@ -249,10 +249,10 @@ class NeuronComp(NeuronProcessing):
             self.meshpaths2 = preproc.get_all_mesh_paths(meshdir2) 
 
         if self.meshpaths1:
-            self.mesh_verts1: dict[int, np.ndarray] = preproc.preload_meshes(self.meshpaths1)
+            self.mesh_verts1, self.mesh_faces1 = preproc.preload_meshes(self.meshpaths1)
         
         if self.meshpaths2:
-            self.mesh_verts2: dict[int, np.ndarray] = preproc.preload_meshes(self.meshpaths2)
+            self.mesh_verts2, self.mesh_faces2 = preproc.preload_meshes(self.meshpaths2)
         #print(self.meshpaths1)
         #print(self.meshpaths2)
         print("Loaded vertices into float32 to reduce memory footprint")
@@ -272,9 +272,9 @@ class NeuronComp(NeuronProcessing):
             if self.mesh_verts2:
                 self.meshtrees2: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts2)
         if self.mesh_verts2:
-            self.meshtrees2: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts1)
+            self.meshtrees2: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts2)
             if self.mesh_verts1:
-                self.meshtrees1: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts2)
+                self.meshtrees1: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts1)
         print("Prebuilt spatial KDTrees once per neuron")
     
     def adjacent_vertices(

@@ -159,6 +159,7 @@ def get_all_mesh_paths(mesh_dir: Path) -> dict[int, str]:
         if f.stem.isdigit()
     }
     return mesh_paths
+
 def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
     """Read vertex coordinates and triangulated faces from a Wavefront OBJ file.
 
@@ -183,6 +184,7 @@ def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
                 except ValueError as exc:
                     raise ValueError(f"Malformed vertex in OBJ file {path}: {stripped}") from exc
             elif parts[0] == "f":
+                # maybe simplify to mirror section above
                 if len(parts) < 4:
                     raise ValueError(f"Malformed face in OBJ file {path}: {stripped}")
                 face_indices = []
@@ -208,24 +210,27 @@ def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
         np.asarray(faces, dtype=np.int32).reshape((-1, 3)),
     )
 
-def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
-    """Load every mesh's vertices into memory.
+def preload_meshes(mesh_paths: dict[int, str])-> tuple[dict[int, np.ndarray], dict[int, np.ndarray]]:
+    """Load every mesh's vertices and faces into memory.
 
     Args:
         mesh_paths: Mapping from integer body IDs to local OBJ file paths.
 
     Returns:
         A mapping from each body ID to its ``(n_vertices, 3)`` float vertex
-        array, as returned by :func:`load_obj_vertices`.
+        array and its ``(n_vertices, 3)`` int face array, as returned by :func:`load_obj_mesh`.
 
     Raises:
         FileNotFoundError: If any OBJ file does not exist.
-        ValueError: If any OBJ file has malformed or missing vertices.
+        ValueError: If any OBJ file has malformed or missing vertices or faces.
     """
-    return {
-        bid: np.asarray(load_obj_vertices(path), dtype=np.float32)
-        for bid, path in mesh_paths.items()
-        }
+    vertices_by_id: dict[int, np.ndarray] = {}
+    faces_by_id: dict[int, np.ndarray] = {}
+    for bid, path in mesh_paths.items():
+        vertices, faces = load_obj_mesh(path)
+        vertices_by_id[bid] = vertices
+        faces_by_id[bid] = faces
+    return vertices_by_id, faces_by_id
 
 def preload_meshbounds(mesh_vertices: dict[int, np.ndarray]) -> dict[int, tuple[np.ndarray, np.ndarray]]:
     """
