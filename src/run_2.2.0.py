@@ -1,16 +1,14 @@
-import postproc
 import __main__
 from unittest import result
-import numpy as np
 from itertools import product, combinations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from scipy.spatial import KDTree
 from pathlib import Path
-import time
-import pandas as pd
+import time, os
+import pandas as pd, numpy as np
 
 from my_methods import NeuronComp
-
+import postproc
 
 def main(meshdir1: Path, meshdir2: Path, threshold_candidates_nm, voxel_sizes_nm) -> int:
     nc = NeuronComp(meshdir1=meshdir1, meshdir2=meshdir2)
@@ -47,7 +45,7 @@ def main(meshdir1: Path, meshdir2: Path, threshold_candidates_nm, voxel_sizes_nm
             )
 
             contact_count = 0
-            with ThreadPoolExecutor(max_workers=8) as pool:
+            with ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
                 futures = [
                     pool.submit(
                         nc.compare_pair_in_memory,
