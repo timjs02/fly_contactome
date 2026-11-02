@@ -1,3 +1,4 @@
+from numpy import float32
 from scipy.spatial import KDTree
 import pandas as pd
 import numpy as np
@@ -7,6 +8,7 @@ import logging
 import json
 import os
 import asyncssh
+#import trimesh
 
 logging.basicConfig(level=logging.INFO)
 
@@ -200,15 +202,29 @@ def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
                         raise ValueError(f"OBJ face index out of range in {path}: {stripped}")
                     face_indices.append(vertex_index)
 
-                for index in range(1, len(face_indices) - 1):
-                    faces.append([face_indices[0], face_indices[index], face_indices[index + 1]])
+                try:
+                    faces.append([face_indices[0], face_indices[1], face_indices[2]])
+                except ValueError as exc:
+                    raise ValueError(f"Malformed face in OBJ file {path}: {stripped}") from exc
 
     if not vertices:
         raise ValueError(f"No vertices found in OBJ file: {path}")
+    if not faces:
+        raise ValueError(f"No faces found in OBJ file: {path}")
+    
     return (
-        np.asarray(vertices, dtype=float),
+        np.asarray(vertices, dtype=float32),
         np.asarray(faces, dtype=np.int32).reshape((-1, 3)),
     )
+
+def load_trimesh(path: str | Path):
+    """Read vertex coordinates and triangulated faces from a trimesh file via trimesh module.
+
+    
+    """
+    # = trimesh.load_mesh(path)
+    
+
 
 def preload_meshes(mesh_paths: dict[int, str])-> tuple[dict[int, np.ndarray], dict[int, np.ndarray]]:
     """Load every mesh's vertices and faces into memory.
@@ -229,7 +245,7 @@ def preload_meshes(mesh_paths: dict[int, str])-> tuple[dict[int, np.ndarray], di
     for bid, path in mesh_paths.items():
         vertices, faces = load_obj_mesh(path)
         vertices_by_id[bid] = vertices
-        faces_by_id[bid] = faces
+        faces_by_id[bid] = vertices[faces]
     return vertices_by_id, faces_by_id
 
 def preload_meshbounds(mesh_vertices: dict[int, np.ndarray]) -> dict[int, tuple[np.ndarray, np.ndarray]]:
