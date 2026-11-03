@@ -19,7 +19,12 @@ logging.basicConfig(level=logging.INFO)
 
 
 def build_runner_argument_parser() -> argparse.ArgumentParser:
-    """Build the command-line parser for the local mesh-analysis runner."""
+    """Create the argument parser for local mesh comparison.
+
+    Returns:
+        An ``ArgumentParser`` containing mesh paths, sweep settings, execution
+        options, and output-directory arguments.
+    """
     parser = argparse.ArgumentParser(
         description="Compare OBJ meshes and export a threshold/voxel-size sweep."
     )
@@ -65,7 +70,6 @@ def build_runner_argument_parser() -> argparse.ArgumentParser:
     )
     return parser
 
-
 def parse_runner_config(
     argv: Sequence[str] | None = None,
     *,
@@ -95,6 +99,7 @@ def parse_runner_config(
 
     mesh_dir_a = arguments.mesh_dir_a
     if mesh_dir_a is None:
+        # Prompt only for the required first path; non-interactive callers get usage help.
         if not can_prompt:
             parser.error("provide --mesh-dir-a or run interactively to be prompted")
         mesh_dir_a = prompt("Path to mesh directory A: ").strip()
@@ -114,9 +119,11 @@ def parse_runner_config(
         else None
     )
 
+    # Keep established sweep defaults when the corresponding CLI options are omitted.
     thresholds_nm = arguments.thresholds_nm or (25.0, 50.0, 75.0, 100.0)
     voxel_sizes_nm = arguments.voxel_sizes_nm or (100.0, 200.0, 300.0, 400.0)
     if arguments.output_dir is None:
+        # Separate default roots by mesh-set names; runner adds a unique run folder below.
         output_name = data_config_a.mesh_dir.name
         if data_config_b is not None:
             output_name += data_config_b.mesh_dir.name
@@ -131,7 +138,6 @@ def parse_runner_config(
         output_dir=output_dir,
     )
     return data_config_a, data_config_b, run_config
-
 
 def load_dataset(
     path: str | Path,
@@ -282,6 +288,7 @@ def get_all_mesh_paths(mesh_dir: Path) -> dict[int, str]:
         if f.stem.isdigit()
     }
     return mesh_paths
+
 def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
     """Read vertex coordinates and triangulated faces from a Wavefront OBJ file.
 

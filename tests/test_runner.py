@@ -15,6 +15,7 @@ from runner import main, run_analysis
 
 
 def _write_triangle(path: Path, *, z_offset: float = 0.0) -> Path:
+    """Write a small triangular OBJ mesh for runner integration tests."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         f"v 0 0 {z_offset}\n"
@@ -27,6 +28,7 @@ def _write_triangle(path: Path, *, z_offset: float = 0.0) -> Path:
 
 
 def _run_config(output_dir: Path) -> RunConfig:
+    """Return a short deterministic sweep configuration for tests."""
     return RunConfig(
         thresholds_nm=[1.0],
         voxel_size_nm=[10.0],
@@ -36,6 +38,7 @@ def _run_config(output_dir: Path) -> RunConfig:
 
 
 def test_parser_builds_configs_and_uses_defaults(tmp_path):
+    """Parse one mesh directory and check established sweep defaults."""
     mesh_dir = tmp_path / "mesh-set"
     data_config_a, data_config_b, run_config = parse_runner_config(
         ["--mesh-dir-a", str(mesh_dir)],
@@ -50,9 +53,11 @@ def test_parser_builds_configs_and_uses_defaults(tmp_path):
 
 
 def test_parser_prompts_for_missing_mesh_directory(tmp_path):
+    """Supply the required mesh path through the interactive prompt callback."""
     prompted = []
 
     def input_fn(prompt: str) -> str:
+        """Return the test mesh path while recording that prompting occurred."""
         prompted.append(prompt)
         return str(tmp_path / "interactive-meshes")
 
@@ -68,6 +73,7 @@ def test_parser_prompts_for_missing_mesh_directory(tmp_path):
 
 
 def test_parser_reports_missing_path_without_interactive_input():
+    """Reject missing required input when prompting is disabled."""
     with pytest.raises(SystemExit) as error:
         parse_runner_config([], interactive=False)
 
@@ -75,6 +81,7 @@ def test_parser_reports_missing_path_without_interactive_input():
 
 
 def test_main_runs_from_command_line_arguments(tmp_path, capsys):
+    """Run the full entry point using only command-line arguments."""
     mesh_dir = tmp_path / "meshes"
     _write_triangle(mesh_dir / "1.obj")
     _write_triangle(mesh_dir / "2.obj", z_offset=0.1)
@@ -106,6 +113,7 @@ def test_main_runs_from_command_line_arguments(tmp_path, capsys):
 
 @pytest.mark.parametrize("voxel_sizes", [[], [0.0], [-1.0]])
 def test_run_config_rejects_invalid_voxel_sizes(voxel_sizes):
+    """Reject empty, zero, and negative voxel sizes in the run config."""
     with pytest.raises(ValueError):
         RunConfig(
             thresholds_nm=[1.0],
@@ -114,6 +122,7 @@ def test_run_config_rejects_invalid_voxel_sizes(voxel_sizes):
 
 
 def test_run_analysis_compares_unique_pairs_and_links_outputs(tmp_path):
+    """Compare within one directory and validate the run report's CSV links."""
     mesh_dir = tmp_path / "meshes"
     _write_triangle(mesh_dir / "1.obj")
     _write_triangle(mesh_dir / "2.obj", z_offset=0.1)
@@ -142,6 +151,7 @@ def test_run_analysis_compares_unique_pairs_and_links_outputs(tmp_path):
 
 
 def test_run_analysis_compares_across_directories_and_documents_empty_results(tmp_path):
+    """Compare two directories and report a run with no contacts."""
     mesh_dir_a = tmp_path / "set-a"
     mesh_dir_b = tmp_path / "set-b"
     _write_triangle(mesh_dir_a / "1.obj")
