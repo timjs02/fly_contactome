@@ -1,14 +1,137 @@
+import argparse
+import sys
 from scipy.spatial import KDTree
 import pandas as pd
 import numpy as np
-from typing import Optional, List, Union
+from typing import Callable, Optional, List, Sequence, Union
 from pathlib import Path
 import logging
 import json
 import os
 import asyncssh
 
+if __package__:
+    from .config import DataConfig, RunConfig
+else:
+    from config import DataConfig, RunConfig
+
 logging.basicConfig(level=logging.INFO)
+
+
+def build_runner_argument_parser() -> argparse.ArgumentParser:
+    """Build the command-line parser for the local mesh-analysis runner."""
+    parser = argparse.ArgumentParser(
+        description="Compare OBJ meshes and export a threshold/voxel-size sweep."
+    )
+    parser.add_argument(
+        "--mesh-dir-a",
+        help="Directory containing the first set of numeric-body-ID OBJ meshes.",
+    )
+    parser.add_argument(
+        "--mesh-dir-b",
+        help="Optional second mesh directory; when omitted, unique pairs in A are compared.",
+    )
+    parser.add_argument(
+        "--thresholds-nm",
+        type=float,
+        nargs="+",
+        default=None,
+        metavar="NM",
+        help="One or more contact thresholds in nm (default: 25 50 75 100).",
+    )
+    parser.add_argument(
+        "--voxel-sizes-nm",
+        type=float,
+        nargs="+",
+        default=None,
+        metavar="NM",
+        help="One or more voxel sizes in nm (default: 100 200 300 400).",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=8,
+        help="Maximum number of worker threads (default: 8).",
+    )
+    parser.add_argument(
+        "--nm-per-native-unit",
+        type=float,
+        default=8.0,
+        help="Coordinate scale in nm per native mesh unit (default: 8).",
+    )
+    parser.add_argument(
+        "--output-dir",
+        help="Output root (default: a named directory under mesh-dir-a's sibling exports directory).",
+    )
+    return parser
+
+
+def parse_runner_config(
+    argv: Sequence[str] | None = None,
+    *,
+    input_fn: Callable[[str], str] | None = None,
+    interactive: bool | None = None,
+) -> tuple[DataConfig, DataConfig | None, RunConfig]:
+    """Parse runner options, prompting for the required mesh directory if needed.
+
+    Optional run settings use established defaults. When input is unavailable,
+    a missing required mesh path is reported through argparse's usage error.
+
+    Args:
+        argv: Optional command-line argument sequence; defaults to ``sys.argv``.
+        input_fn: Optional prompt function, useful for embedding and tests.
+        interactive: Override automatic TTY detection for prompting.
+
+    Returns:
+        The first data config, optional second data config, and run config.
+    """
+    parser = build_runner_argument_parser()
+    arguments = parser.parse_args(argv)
+
+    can_prompt = input_fn is not None or sys.stdin.isatty()
+    if interactive is not None:
+        can_prompt = interactive
+    prompt = input_fn if input_fn is not None else input
+
+    mesh_dir_a = arguments.mesh_dir_a
+    if mesh_dir_a is None:
+        if not can_prompt:
+            parser.error("provide --mesh-dir-a or run interactively to be prompted")
+        mesh_dir_a = prompt("Path to mesh directory A: ").strip()
+        if not mesh_dir_a:
+            parser.error("mesh directory A must not be empty")
+
+    data_config_a = DataConfig(
+        mesh_dir=mesh_dir_a,
+        nm_per_native_unit=arguments.nm_per_native_unit,
+    )
+    data_config_b = (
+        DataConfig(
+            mesh_dir=arguments.mesh_dir_b,
+            nm_per_native_unit=arguments.nm_per_native_unit,
+        )
+        if arguments.mesh_dir_b is not None
+        else None
+    )
+
+    thresholds_nm = arguments.thresholds_nm or (25.0, 50.0, 75.0, 100.0)
+    voxel_sizes_nm = arguments.voxel_sizes_nm or (100.0, 200.0, 300.0, 400.0)
+    if arguments.output_dir is None:
+        output_name = data_config_a.mesh_dir.name
+        if data_config_b is not None:
+            output_name += data_config_b.mesh_dir.name
+        output_dir = data_config_a.mesh_dir.parent / "exports" / output_name
+    else:
+        output_dir = arguments.output_dir
+
+    run_config = RunConfig(
+        thresholds_nm=thresholds_nm,
+        voxel_size_nm=voxel_sizes_nm,
+        workers=arguments.workers,
+        output_dir=output_dir,
+    )
+    return data_config_a, data_config_b, run_config
+
 
 def load_dataset(
     path: str | Path,
