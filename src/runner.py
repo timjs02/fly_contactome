@@ -25,6 +25,8 @@ else:
 
 @dataclass(slots=True)
 class _Mesh:
+    """Preloaded mesh geometry and spatial indexes used during comparison."""
+
     body_id: int
     path: Path
     vertices: np.ndarray
@@ -34,6 +36,20 @@ class _Mesh:
 
 
 def _load_meshes(data_config: DataConfig) -> dict[int, _Mesh]:
+    """Load every numeric-ID OBJ mesh and precompute its bounds and KDTree.
+
+    Args:
+        data_config: Mesh directory and coordinate scale configuration.
+
+    Returns:
+        Meshes keyed by numeric body ID.
+
+    Raises:
+        FileNotFoundError: If the configured mesh directory does not exist.
+        NotADirectoryError: If the configured path is not a directory.
+        ValueError: If the directory contains no supported OBJ meshes.
+        File/parse errors from the OBJ loader propagate to the caller.
+    """
     mesh_directory = data_config.mesh_dir.expanduser().resolve()
     if not mesh_directory.exists():
         raise FileNotFoundError(f"Mesh directory not found: {mesh_directory}")
@@ -49,6 +65,7 @@ def _load_meshes(data_config: DataConfig) -> dict[int, _Mesh]:
         path = Path(path_string)
         vertices, faces = preproc.load_obj_mesh(path)
         vertices = np.asarray(vertices, dtype=np.float32)
+        # Cache reusable geometry and indexes so each threshold does not reload a mesh.
         meshes[body_id] = _Mesh(
             body_id=body_id,
             path=path,
@@ -65,8 +82,19 @@ def _boxes_overlap(
     bounds_b: tuple[np.ndarray, np.ndarray],
     margin: float,
 ) -> bool:
+    """Return whether two axis-aligned mesh bounds could meet within ``margin``.
+
+    Args:
+        bounds_a: Minimum and maximum coordinates for the first mesh.
+        bounds_b: Minimum and maximum coordinates for the second mesh.
+        margin: Maximum separation in native mesh units.
+
+    Returns:
+        ``True`` if the expanded bounds overlap on all three axes.
+    """
     minimum_a, maximum_a = bounds_a
     minimum_b, maximum_b = bounds_b
+    # A separation on any axis proves the pair cannot contain close vertices.
     return bool(
         np.all(minimum_a - margin <= maximum_b)
         and np.all(minimum_b - margin <= maximum_a)
@@ -78,8 +106,19 @@ def _shared_voxel_score(
     vertices_b: np.ndarray,
     voxel_size_native: float,
 ) -> int:
+    """Count shared voxels by summing the smaller point count in each.
+
+    Args:
+        vertices_a: Adjacent vertices from the first mesh.
+        vertices_b: Adjacent vertices from the second mesh.
+        voxel_size_native: Cubic voxel side length in native mesh units.
+
+    Returns:
+        Sum of minimum vertex counts for voxels occupied by both meshes.
+    """
     voxel_counts: list[dict[tuple[int, int, int], int]] = []
     for vertices in (vertices_a, vertices_b):
+        # Floor-based indexing keeps the grid origin-aligned for negative coordinates too.
         indices, counts = np.unique(
             np.floor(vertices / voxel_size_native).astype(np.int64),
             axis=0,
@@ -107,6 +146,20 @@ def _compare_pair(
     threshold_native: float,
     voxel_sizes_nm: tuple[float, ...],
 ) -> list[dict[str, int | float]]:
+    """Compare one candidate mesh pair for all configured voxel sizes.
+
+    Args:
+        mesh_a: First preloaded mesh.
+        mesh_b: Second preloaded mesh.
+        processing: Calculator carrying the dataset's coordinate scale.
+        threshold_nm: Contact threshold in nanometers for output records.
+        threshold_native: Same threshold in native coordinates for KDTree queries.
+        voxel_sizes_nm: Voxel sizes in nanometers to score for this pair.
+
+    Returns:
+        One record per voxel size with a positive score or estimated contact area.
+    """
+    # Match vertices in both directions; both patches are needed for area and voxel scoring.
     distances_a, _ = mesh_b.tree.query(
         mesh_a.vertices,
         k=1,
@@ -133,6 +186,7 @@ def _compare_pair(
     adjacent_vertices_b = mesh_b.vertices[adjacent_indices_b]
     records: list[dict[str, int | float]] = []
     for voxel_size_nm in voxel_sizes_nm:
+        # Convert only the voxel side length; stored vertex coordinates remain native.
         voxel_size_native = processing.get_native_units(voxel_size_nm)
         score = _shared_voxel_score(
             adjacent_vertices_a,
@@ -161,6 +215,18 @@ def _pair_batches(
     threshold_native: float,
     batch_size: int,
 ) -> Iterator[list[tuple[_Mesh, _Mesh]]]:
+    """Yield bounded groups of AABB-overlapping pairs.
+
+    Args:
+        meshes_a: First comparison set.
+        meshes_b: Second set, or the same set when comparing within one directory.
+        same_directory: Select unique unordered pairs instead of a Cartesian product.
+        threshold_native: AABB margin in native mesh units.
+        batch_size: Maximum number of candidate pairs yielded at once.
+
+    Yields:
+        Batches of pairs whose bounds overlap within the threshold.
+    """
     ordered_a = [meshes_a[body_id] for body_id in sorted(meshes_a)]
     if same_directory:
         possible_pairs = combinations(ordered_a, 2)
@@ -170,6 +236,7 @@ def _pair_batches(
 
     batch: list[tuple[_Mesh, _Mesh]] = []
     for mesh_a, mesh_b in possible_pairs:
+        # Prune spatially separated pairs before creating worker tasks.
         if not _boxes_overlap(mesh_a.bounds, mesh_b.bounds, threshold_native):
             continue
         batch.append((mesh_a, mesh_b))
@@ -181,6 +248,10 @@ def _pair_batches(
 
 
 def _create_run_directory(output_root: Path, started_at: datetime) -> Path:
+    """Create a unique timestamped run directory under ``output_root``.
+
+    A numeric suffix handles simultaneous runs that receive the same timestamp.
+    """
     output_root.mkdir(parents=True, exist_ok=True)
     name = f"run_{started_at.strftime('%Y%m%d_%H%M%S_%f')}"
     run_directory = output_root / name
@@ -197,7 +268,32 @@ def run_analysis(
     run_config: RunConfig,
     data_config_b: DataConfig | None = None,
 ) -> Path:
-    """Run a local mesh sweep and return the generated Markdown report path."""
+    """Run the full local mesh-comparison and reporting workflow.
+
+    The workflow loads and indexes the configured OBJ meshes, then chooses
+    unique within-directory pairs or a cross-directory Cartesian product.
+    For each distance threshold it prunes pairs by bounding-box overlap and
+    compares the remaining candidates in bounded thread-pool batches. Each
+    comparison measures adjacent triangle area and shared-voxel vertex scores
+    at every configured voxel size. Finally, it creates a unique run folder,
+    writes the summary and raw-record CSV files (including empty-result
+    outputs), and produces a Markdown report linking to those artifacts.
+
+    Args:
+        data_config_a: First mesh directory and shared coordinate scale.
+        run_config: Thresholds, voxel sizes, worker count, and output root.
+        data_config_b: Optional second directory for cross-directory comparisons.
+
+    Returns:
+        Path to the generated Markdown run report.
+
+    Raises:
+        ValueError: If two configured directories use different coordinate scales
+            or a mesh directory contains no supported OBJ meshes.
+        FileNotFoundError: If a mesh directory or referenced mesh file is missing.
+        NotADirectoryError: If a configured mesh path is not a directory.
+        Errors from mesh parsing, calculations, or output writing propagate.
+    """
     started_at = datetime.now().astimezone()
     if (
         data_config_b is not None
@@ -207,6 +303,7 @@ def run_analysis(
 
     meshes_a = _load_meshes(data_config_a)
     if data_config_b is None:
+        # No second directory means compare each unordered pair exactly once.
         same_directory = True
         meshes_b = meshes_a
         report_mesh_dirs = (data_config_a.mesh_dir,)
@@ -215,11 +312,13 @@ def run_analysis(
         data_config_a.mesh_dir.expanduser().resolve()
         == data_config_b.mesh_dir.expanduser().resolve()
     ):
+        # Canonicalize identical paths to one self-comparison set.
         same_directory = True
         meshes_b = meshes_a
         report_mesh_dirs = (data_config_a.mesh_dir,)
         report_mesh_counts = (len(meshes_a),)
     else:
+        # Different paths represent a Cartesian product across the two sets.
         same_directory = False
         meshes_b = _load_meshes(data_config_b)
         report_mesh_dirs = (data_config_a.mesh_dir, data_config_b.mesh_dir)
@@ -242,6 +341,7 @@ def run_analysis(
         print(f"\n[Threshold: {threshold_nm:g} nm] Querying candidate pairs...")
 
         with ThreadPoolExecutor(max_workers=run_config.workers) as pool:
+            # Submit a bounded number of futures at a time for large mesh sets.
             for batch in _pair_batches(
                 meshes_a,
                 meshes_b,
@@ -309,7 +409,26 @@ def run_analysis(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Parse command-line options and run the configured comparison."""
+    """Parse options, run the mesh sweep, and write its linked run report.
+
+    The parser accepts mesh directories and analysis settings from the command
+    line, prompting for the required first directory only when it is missing
+    and interactive input is available. Parsed arguments become the project's
+    ``DataConfig`` and ``RunConfig`` objects. Those configs drive mesh loading,
+    within-directory or cross-directory pair selection, threaded threshold
+    comparisons, CSV export, and a timestamped Markdown report linking to the
+    run's outputs.
+
+    Args:
+        argv: Optional command-line arguments; ``None`` uses ``sys.argv``.
+
+    Returns:
+        Zero after the run and its documentation complete successfully.
+
+    Raises:
+        SystemExit: If argument parsing fails or required input is unavailable.
+        Errors from configuration, comparisons, or output generation propagate.
+    """
     data_config_a, data_config_b, run_config = preproc.parse_runner_config(argv)
     run_analysis(data_config_a, run_config, data_config_b)
     return 0

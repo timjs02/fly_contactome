@@ -30,6 +30,18 @@ class NeuronProcessing:
         For each mesh, triangles whose three vertices are selected are summed
         in native units; the two patch areas are averaged and scaled by
         ``base_res**2``.
+
+        Args:
+            meshes: Two ``(vertices, faces)`` tuples, one per mesh.
+            adjacent_indices: Integer vertex-index arrays for each mesh.
+
+        Returns:
+            Mean selected triangle-patch area in square nanometers. A mesh
+            with no fully selected triangles contributes zero area.
+
+        Raises:
+            ValueError: If the input shapes, values, face indices, or scale
+                are invalid.
         """
         if not isinstance(meshes, tuple) or len(meshes) != 2:
             raise ValueError("meshes must be a pair of (vertices, faces) tuples")
@@ -77,6 +89,7 @@ class NeuronProcessing:
 
             adjacent_mask = np.zeros(len(vertices), dtype=bool)
             adjacent_mask[indices] = True
+            # Only count complete triangles whose every vertex is in the contact patch.
             adjacent_faces = faces[adjacent_mask[faces].all(axis=1)]
             if adjacent_faces.size == 0:
                 patch_areas.append(0.0)

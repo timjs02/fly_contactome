@@ -489,6 +489,7 @@ def comparison_report(
         summary_rows = []
         for threshold_nm in thresholds_nm:
             for voxel_size_nm in voxel_sizes_nm:
+                # Keep every requested configuration visible even when no pair scored.
                 row: dict[str, Any] = {column: float("nan") for column in column_order}
                 row.update(
                     {
@@ -650,7 +651,34 @@ def write_run_document(
     finished_at: datetime,
     artifacts: Sequence[str | Path],
 ) -> Path:
-    """Write a Markdown run report with relative links to its output files."""
+    """Write a readable Markdown report for one completed mesh-comparison run.
+
+    Artifact links are relative to the report, so the complete run directory
+    can be moved without breaking its CSV links.
+
+    Args:
+        output_path: Markdown report destination.
+        mesh_dirs: One input directory for self-comparison, or two for a cross-sweep.
+        mesh_counts: Number of numeric-ID OBJ meshes loaded from each input.
+        thresholds_nm: Distance thresholds evaluated by the run.
+        voxel_sizes_nm: Voxel sizes evaluated at each distance threshold.
+        nm_per_native_unit: Coordinate conversion scale used by the calculations.
+        workers: Maximum number of comparison worker threads.
+        total_pairs: Number of possible pairs before spatial pruning.
+        candidate_pairs_by_threshold: Number of AABB-qualified pairs per threshold.
+        contact_records: Number of contact records exported across the sweep.
+        started_at: Localized start timestamp.
+        finished_at: Localized completion timestamp.
+        artifacts: Generated files to link in the report.
+
+    Returns:
+        The path to the written Markdown file.
+
+    Raises:
+        ValueError: If the input directory counts do not match or timestamps
+            are out of order.
+        FileNotFoundError: If an artifact path does not exist as a file.
+    """
     if len(mesh_dirs) not in (1, 2) or len(mesh_dirs) != len(mesh_counts):
         raise ValueError("Provide one or two mesh directories and matching mesh counts")
     if finished_at < started_at:
@@ -707,6 +735,7 @@ def write_run_document(
             artifact_path = Path(artifact).resolve()
             if not artifact_path.is_file():
                 raise FileNotFoundError(f"Run artifact does not exist: {artifact_path}")
+            # URL-escape spaces and special characters while retaining path separators.
             relative_path = os.path.relpath(artifact_path, report_directory).replace(os.sep, "/")
             lines.append(
                 f"- [{artifact_path.name}]({quote(relative_path, safe='/._-')})"
