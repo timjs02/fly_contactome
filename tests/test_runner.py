@@ -2,6 +2,7 @@ import csv
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -10,7 +11,8 @@ if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
 from config import DataConfig, RunConfig
-from preproc import parse_runner_config
+from my_methods import NeuronComp
+from preproc import get_all_mesh_paths, parse_runner_config
 from runner import main, run_analysis
 
 
@@ -172,3 +174,89 @@ def test_run_analysis_compares_across_directories_and_documents_empty_results(tm
     with summary_path.open(newline="", encoding="utf-8") as handle:
         summary_rows = list(csv.DictReader(handle))
     assert summary_rows[0]["contacting_pairs"] == "0"
+
+
+def test_run_analysis_delegates_cross_directory_pairs_to_neuroncomp(tmp_path):
+    """Run a contacting cross-set pair through NeuronComp and export its score."""
+    mesh_dir_a = tmp_path / "set-a"
+    mesh_dir_b = tmp_path / "set-b"
+    _write_triangle(mesh_dir_a / "1.obj")
+    _write_triangle(mesh_dir_b / "2.obj", z_offset=0.1)
+
+    report_path = run_analysis(
+        DataConfig(mesh_dir_a, nm_per_native_unit=1.0),
+        _run_config(tmp_path / "exports"),
+        DataConfig(mesh_dir_b, nm_per_native_unit=1.0),
+    )
+
+    summary_path = next(report_path.parent.glob("threshold_sweep_summary*.csv"))
+    with summary_path.open(newline="", encoding="utf-8") as handle:
+        summary_rows = list(csv.DictReader(handle))
+    assert summary_rows[0]["contacting_pairs"] == "1"
+    assert summary_rows[0]["total_score_sum"] == "3"
+
+
+def test_neuroncomp_uses_the_second_directory_kdtrees_for_cross_comparison(tmp_path):
+    """Load each cross-set KDTree from its own directory and compare through NeuronComp."""
+    mesh_dir_a = tmp_path / "set-a"
+    mesh_dir_b = tmp_path / "set-b"
+    _write_triangle(mesh_dir_a / "1.obj")
+    _write_triangle(mesh_dir_b / "2.obj", z_offset=0.1)
+
+    comparison = NeuronComp(mesh_dir_a, mesh_dir_b, base_res=1.0)
+
+    np.testing.assert_array_equal(
+        comparison.meshtrees1[1].data,
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+    )
+    np.testing.assert_allclose(
+        comparison.meshtrees2[2].data,
+        [[0.0, 0.0, 0.1], [1.0, 0.0, 0.1], [0.0, 1.0, 0.1]],
+    )
+    assert comparison.boxes_overlap(1, 2, margin=1.0)
+
+    body_id_a, body_id_b, voxel_score, max_contact_area = (
+        comparison.compare_pair_in_memory(
+            1,
+            2,
+            threshold_native=1.0,
+            voxel_size_nm=10.0,
+        )
+    )
+
+    assert (body_id_a, body_id_b) == (1, 2)
+    assert voxel_score == 3
+    assert max_contact_area > 0
+
+
+def test_neuroncomp_reuses_preloaded_meshes_for_identical_directories(tmp_path):
+    """Avoid duplicate mesh, bounds, and KDTree preloads for self-comparisons."""
+    mesh_dir = tmp_path / "same-set"
+    _write_triangle(mesh_dir / "1.obj")
+    _write_triangle(mesh_dir / "2.obj", z_offset=0.1)
+
+    comparison = NeuronComp(mesh_dir, mesh_dir, base_res=1.0)
+
+    assert comparison.meshpaths1 is comparison.meshpaths2
+    assert comparison.mesh_verts1 is comparison.mesh_verts2
+    assert comparison.meshbounds1 is comparison.meshbounds2
+    assert comparison.meshtrees1 is comparison.meshtrees2
+
+
+def test_get_all_mesh_paths_validates_directories_and_numeric_meshes(tmp_path):
+    """Keep optional mesh-set handling and directory checks in preprocessing."""
+    assert get_all_mesh_paths(None) == {}
+
+    missing_directory = tmp_path / "missing"
+    with pytest.raises(FileNotFoundError):
+        get_all_mesh_paths(missing_directory)
+
+    mesh_file = tmp_path / "not-a-directory.obj"
+    mesh_file.write_text("v 0 0 0\n", encoding="utf-8")
+    with pytest.raises(NotADirectoryError):
+        get_all_mesh_paths(mesh_file)
+
+    empty_directory = tmp_path / "empty"
+    empty_directory.mkdir()
+    with pytest.raises(ValueError, match="No OBJ meshes"):
+        get_all_mesh_paths(empty_directory)

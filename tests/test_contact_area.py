@@ -8,7 +8,7 @@ SRC_DIRECTORY = PROJECT_ROOT / "src"
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-from my_methods import NeuronProcessing
+from my_methods import NeuronComp, NeuronProcessing
 from preproc import load_obj_mesh
 
 
@@ -40,7 +40,7 @@ def test_contact_area_averages_adjacent_triangle_areas_in_square_nm():
     faces = np.array([[0, 1, 2]], dtype=np.int32)
     all_adjacent = np.array([0, 1, 2], dtype=np.intp)
 
-    area_nm2 = NeuronProcessing(base_res=2.0).contact_area_adj_vert(
+    area_nm2 = NeuronComp(base_res=2.0).contact_area_adj_vert(
         ((vertices_a, faces), (vertices_b, faces)),
         (all_adjacent, all_adjacent),
     )
@@ -58,7 +58,7 @@ def test_contact_area_requires_all_triangle_vertices_to_be_adjacent():
     faces = np.array([[0, 1, 2], [1, 3, 2]], dtype=np.int32)
     adjacent = np.array([0, 1, 2], dtype=np.intp)
 
-    area_nm2 = NeuronProcessing(base_res=1.0).contact_area_adj_vert(
+    area_nm2 = NeuronComp(base_res=1.0).contact_area_adj_vert(
         ((vertices, faces), (vertices, faces)),
         (adjacent, adjacent),
     )
@@ -71,7 +71,7 @@ def test_contact_area_returns_zero_for_empty_adjacent_patch():
     faces = np.array([[0, 1, 2]], dtype=np.int32)
     empty_indices = np.empty(0, dtype=np.intp)
 
-    area_nm2 = NeuronProcessing().contact_area_adj_vert(
+    area_nm2 = NeuronComp().contact_area_adj_vert(
         ((vertices, faces), (vertices, faces)),
         (empty_indices, empty_indices),
     )

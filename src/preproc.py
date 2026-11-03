@@ -280,13 +280,42 @@ def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
         raise ValueError(f"No vertices found in OBJ file: {path}")
     return np.asarray(vertices, dtype=float)
 
-def get_all_mesh_paths(mesh_dir: Path) -> dict[int, str]:
-    # Use rglob so nested {neuron_type}/{body_id}.obj directories are also found
+def get_all_mesh_paths(mesh_dir: str | Path | None) -> dict[int, str]:
+    """Discover OBJ meshes with numeric body IDs beneath a directory.
+
+    Nested directories are searched recursively. Passing ``None`` represents
+    an omitted optional mesh set and returns an empty mapping.
+
+    Args:
+        mesh_dir: Directory containing ``<body_id>.obj`` files, optionally
+            nested beneath type-specific subdirectories.
+
+    Returns:
+        A mapping from numeric body IDs to resolved OBJ paths. An omitted
+        directory returns an empty mapping.
+
+    Raises:
+        FileNotFoundError: If the provided directory does not exist.
+        NotADirectoryError: If the provided path is not a directory.
+        ValueError: If no OBJ files with numeric stems are found.
+    """
+    if mesh_dir is None:
+        return {}
+
+    directory = Path(mesh_dir).expanduser().resolve()
+    if not directory.exists():
+        raise FileNotFoundError(f"Mesh directory not found: {directory}")
+    if not directory.is_dir():
+        raise NotADirectoryError(f"Mesh path is not a directory: {directory}")
+
+    # Use rglob so nested {neuron_type}/{body_id}.obj directories are also found.
     mesh_paths = {
         int(f.stem): str(f.resolve())
-        for f in mesh_dir.rglob("*.obj")
+        for f in directory.rglob("*.obj")
         if f.stem.isdigit()
     }
+    if not mesh_paths:
+        raise ValueError(f"No OBJ meshes with numeric body IDs found in {directory}")
     return mesh_paths
 
 def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
