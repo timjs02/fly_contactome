@@ -355,33 +355,18 @@ class NeuronComp(NeuronProcessing):
         total_score = sum(voxel_min_counts.values())
         return voxel_min_counts, total_score
         
-    def contact_area_adj_vert(
+    def triangle_patch_area_nm2(
         self,
-        meshes: tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]],
-        adjacent_indices: tuple[np.ndarray, np.ndarray],
+        vertices: np.ndarray,
+        faces: np.ndarray,
+        adjacent_indices: np.ndarray,
     ) -> float:
-        """Estimate adjacent triangle-patch area in square nanometers.
+        """Return the area of fully selected triangles in one mesh, in nm².
 
-        For each mesh, triangles whose three vertices are selected are summed
-        in native units; the two patch areas are averaged and scaled by
-        ``base_res**2``.
-
-        Args:
-            meshes: Two ``(vertices, faces)`` tuples, one per mesh.
-            adjacent_indices: Integer vertex-index arrays for each mesh.
-
-        Returns:
-            Mean selected triangle-patch area in square nanometers. A mesh
-            with no fully selected triangles contributes zero area.
-
-        Raises:
-            ValueError: If the input shapes, values, face indices, or scale
-                are invalid.
+        A triangle contributes only when all three of its vertex indices are
+        present in ``adjacent_indices``. To estimate a two-mesh patch, call
+        this method once per mesh and combine the returned areas as needed.
         """
-        if not isinstance(meshes, tuple) or len(meshes) != 2:
-            raise ValueError("meshes must be a pair of (vertices, faces) tuples")
-        if not isinstance(adjacent_indices, tuple) or len(adjacent_indices) != 2:
-            raise ValueError("adjacent_indices must be a pair of index arrays")
         try:
             base_res = float(self.base_res)
         except (TypeError, ValueError) as error:
@@ -389,57 +374,49 @@ class NeuronComp(NeuronProcessing):
         if not np.isfinite(base_res) or base_res <= 0:
             raise ValueError("base_res must be finite and strictly positive")
 
-        patch_areas = []
-        for mesh, indices, name in zip(
-            meshes,
-            adjacent_indices,
-            ("mesh_a", "mesh_b"),
+        vertices = np.asarray(vertices)
+        faces = np.asarray(faces)
+        adjacent_indices = np.asarray(adjacent_indices)
+        if vertices.ndim != 2 or vertices.shape[1] != 3:
+            raise ValueError("vertices must have shape (n_vertices, 3)")
+        if not np.issubdtype(vertices.dtype, np.number) or np.issubdtype(
+            vertices.dtype,
+            np.complexfloating,
         ):
-            if not isinstance(mesh, tuple) or len(mesh) != 2:
-                raise ValueError(f"{name} must be a (vertices, faces) tuple")
-            vertices, faces = mesh
-            vertices = np.asarray(vertices)
-            faces = np.asarray(faces)
-            if vertices.ndim != 2 or vertices.shape[1] != 3:
-                raise ValueError(f"{name} vertices must have shape (n_vertices, 3)")
-            if not np.issubdtype(vertices.dtype, np.number) or np.issubdtype(
-                vertices.dtype,
-                np.complexfloating,
-            ):
-                raise ValueError(f"{name} vertices must be real numeric coordinates")
-            if not np.isfinite(vertices).all():
-                raise ValueError(f"{name} vertices must contain only finite coordinates")
-            if faces.ndim != 2 or faces.shape[1] != 3:
-                raise ValueError(f"{name} faces must have shape (n_faces, 3)")
-            if not np.issubdtype(faces.dtype, np.integer):
-                raise ValueError(f"{name} faces must contain integer vertex indices")
-            if faces.size and (faces.min() < 0 or faces.max() >= len(vertices)):
-                raise ValueError(f"{name} faces contain out-of-range vertex indices")
+            raise ValueError("vertices must be real numeric coordinates")
+        if not np.isfinite(vertices).all():
+            raise ValueError("vertices must contain only finite coordinates")
+        if faces.ndim != 2 or faces.shape[1] != 3:
+            raise ValueError("faces must have shape (n_faces, 3)")
+        if not np.issubdtype(faces.dtype, np.integer):
+            raise ValueError("faces must contain integer vertex indices")
+        if faces.size and (faces.min() < 0 or faces.max() >= len(vertices)):
+            raise ValueError("faces contain out-of-range vertex indices")
+        if adjacent_indices.ndim != 1 or not np.issubdtype(
+            adjacent_indices.dtype,
+            np.integer,
+        ):
+            raise ValueError("adjacent_indices must be a one-dimensional integer array")
+        if adjacent_indices.size and (
+            adjacent_indices.min() < 0 or adjacent_indices.max() >= len(vertices)
+        ):
+            raise ValueError("adjacent_indices contain out-of-range values")
 
-            indices = np.asarray(indices)
-            if indices.ndim != 1 or not np.issubdtype(indices.dtype, np.integer):
-                raise ValueError(f"{name} adjacent indices must be a one-dimensional integer array")
-            if indices.size and (indices.min() < 0 or indices.max() >= len(vertices)):
-                raise ValueError(f"{name} adjacent indices contain out-of-range values")
+        adjacent_mask = np.zeros(len(vertices), dtype=bool)
+        adjacent_mask[adjacent_indices] = True
+        adjacent_faces = faces[adjacent_mask[faces].all(axis=1)]
+        if adjacent_faces.size == 0:
+            return 0.0
 
-            adjacent_mask = np.zeros(len(vertices), dtype=bool)
-            adjacent_mask[indices] = True
-            adjacent_faces = faces[adjacent_mask[faces].all(axis=1)]
-            if adjacent_faces.size == 0:
-                patch_areas.append(0.0)
-                continue
-
-            triangles = vertices[adjacent_faces].astype(float, copy=False)
-            cross_products = np.cross(
-                triangles[:, 1] - triangles[:, 0],
-                triangles[:, 2] - triangles[:, 0],
-            )
-            patch_area = float(np.linalg.norm(cross_products, axis=1).sum() / 2.0)
-            if not np.isfinite(patch_area):
-                raise ValueError(f"{name} adjacent triangle area is not finite")
-            patch_areas.append(patch_area)
-
-        return float(np.mean(patch_areas) * base_res**2)
+        triangles = vertices[adjacent_faces].astype(float, copy=False)
+        cross_products = np.cross(
+            triangles[:, 1] - triangles[:, 0],
+            triangles[:, 2] - triangles[:, 0],
+        )
+        patch_area = float(np.linalg.norm(cross_products, axis=1).sum() / 2.0)
+        if not np.isfinite(patch_area):
+            raise ValueError("Adjacent triangle area is not finite")
+        return patch_area * base_res**2
     
     def boxes_overlap(
         self, 

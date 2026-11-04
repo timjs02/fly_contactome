@@ -34,18 +34,25 @@ def test_adjacent_vertex_indices_match_adjacent_vertex_coordinates():
     np.testing.assert_array_equal(adjacent_b, vertices_b[indices_b])
 
 
-def test_contact_area_averages_adjacent_triangle_areas_in_square_nm():
+def test_triangle_patch_area_returns_one_mesh_area_in_square_nm():
     vertices_a = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
     vertices_b = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
     faces = np.array([[0, 1, 2]], dtype=np.int32)
     all_adjacent = np.array([0, 1, 2], dtype=np.intp)
 
-    area_nm2 = NeuronComp(base_res=2.0).contact_area_adj_vert(
-        ((vertices_a, faces), (vertices_b, faces)),
-        (all_adjacent, all_adjacent),
+    area_a_nm2 = NeuronComp(base_res=2.0).triangle_patch_area_nm2(
+        vertices_a,
+        faces,
+        all_adjacent,
+    )
+    area_b_nm2 = NeuronComp(base_res=2.0).triangle_patch_area_nm2(
+        vertices_b,
+        faces,
+        all_adjacent,
     )
 
-    assert area_nm2 == 3.0
+    assert area_a_nm2 == 2.0
+    assert area_b_nm2 == 4.0
 
 
 def test_contact_area_requires_all_triangle_vertices_to_be_adjacent():
@@ -58,9 +65,10 @@ def test_contact_area_requires_all_triangle_vertices_to_be_adjacent():
     faces = np.array([[0, 1, 2], [1, 3, 2]], dtype=np.int32)
     adjacent = np.array([0, 1, 2], dtype=np.intp)
 
-    area_nm2 = NeuronComp(base_res=1.0).contact_area_adj_vert(
-        ((vertices, faces), (vertices, faces)),
-        (adjacent, adjacent),
+    area_nm2 = NeuronComp(base_res=1.0).triangle_patch_area_nm2(
+        vertices,
+        faces,
+        adjacent,
     )
 
     assert area_nm2 == 0.5
@@ -71,9 +79,10 @@ def test_contact_area_returns_zero_for_empty_adjacent_patch():
     faces = np.array([[0, 1, 2]], dtype=np.int32)
     empty_indices = np.empty(0, dtype=np.intp)
 
-    area_nm2 = NeuronComp().contact_area_adj_vert(
-        ((vertices, faces), (vertices, faces)),
-        (empty_indices, empty_indices),
+    area_nm2 = NeuronComp().triangle_patch_area_nm2(
+        vertices,
+        faces,
+        empty_indices,
     )
 
     assert area_nm2 == 0.0

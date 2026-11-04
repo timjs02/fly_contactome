@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import math
 from numbers import Real
 from pathlib import Path
@@ -159,3 +160,17 @@ class RunConfig:
     @property
     def output_dir(self) -> Path:
         return self._output_dir
+
+
+@dataclass(frozen=True)
+class VisualizationConfig:
+    """CLI-selected mode and options for contact-patch visualization."""
+
+    mode: str
+    results_csv: Path | None
+    selection: str
+    top_n: int
+    body_pair: tuple[int, int] | None
+    threshold_nm: float | None
+    ranking_scope: str
+    output_dir: Path | None

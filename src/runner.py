@@ -8,7 +8,7 @@ from itertools import combinations, product
 from pathlib import Path
 
 import postproc, preproc
-from config import DataConfig, RunConfig
+from config import DataConfig, RunConfig, VisualizationConfig
 from mainproc import NeuronComp
 
 
@@ -72,7 +72,9 @@ def _create_run_directory(output_root: Path, started_at: datetime) -> Path:
 def run_analysis(
     data_config_a: DataConfig,
     run_config: RunConfig,
-    data_config_b: DataConfig | None = None,
+    data_config_b: DataConfig,
+    *,
+    visualization_config: VisualizationConfig | None = None,
 ) -> Path:
     """Run the local mesh sweep with `NeuronComp` and return its report path.
 
@@ -84,11 +86,16 @@ def run_analysis(
     threshold and voxel size. The existing comparison method supplies both
     the voxel score and vertex-span area estimate. Finally, this function
     writes the per-run CSV outputs and Markdown report with artifact links.
+    When ``visualization_config`` is provided, selected pair CSV records are
+    visualized before the report is written and those HTML files are linked.
 
     Args:
         data_config_a: First mesh directory and shared coordinate scale.
         run_config: Thresholds, voxel sizes, worker count, and output root.
-        data_config_b: Optional second directory for cross-directory comparisons.
+        data_config_b: Second mesh directory; use the same directory for both
+            configs to compare meshes within one directory.
+        visualization_config: Optional selection and output settings for
+            visualizing this run's generated pair CSV.
 
     Returns:
         Path to the generated Markdown run report.
@@ -101,18 +108,11 @@ def run_analysis(
         Errors from mesh parsing, comparisons, or output writing propagate.
     """
     started_at = datetime.now().astimezone()
-    if (
-        data_config_b is not None
-        and data_config_a.nm_per_native_unit != data_config_b.nm_per_native_unit
-    ):
+    if data_config_a.nm_per_native_unit != data_config_b.nm_per_native_unit:
         raise ValueError("Both mesh directories must use the same nm_per_native_unit")
 
     resolved_dir_a = data_config_a.mesh_dir.expanduser().resolve()
-    resolved_dir_b = (
-        data_config_b.mesh_dir.expanduser().resolve()
-        if data_config_b is not None
-        else resolved_dir_a
-    )
+    resolved_dir_b = data_config_b.mesh_dir.expanduser().resolve()
     same_directory = resolved_dir_a == resolved_dir_b
 
     comparison = NeuronComp(
@@ -209,6 +209,34 @@ def run_analysis(
         thresholds_nm=run_config.thresholds_nm,
         voxel_sizes_nm=run_config.voxel_size_nm,
     )
+    if visualization_config is not None and not all_contact_records:
+        print("No contact records to visualize; skipping automatic visualizations.")
+    elif visualization_config is not None:
+        pairs_csv = next(
+            (Path(path) for path in artifacts if Path(path).name.startswith("all_contacting_pairs")),
+            None,
+        )
+        if pairs_csv is None:
+            raise FileNotFoundError("Analysis did not produce an all_contacting_pairs CSV")
+        visualization_dir = (
+            visualization_config.output_dir
+            if visualization_config.output_dir is not None
+            else run_directory / "contact_visualizations"
+        )
+        artifacts.extend(
+            postproc.visualize_contact_results(
+                pairs_csv,
+                data_config_a.mesh_dir,
+                data_config_b.mesh_dir,
+                nm_per_native_unit=data_config_a.nm_per_native_unit,
+                output_dir=visualization_dir,
+                selection=visualization_config.selection,
+                top_n=visualization_config.top_n,
+                body_pair=visualization_config.body_pair,
+                threshold_nm=visualization_config.threshold_nm,
+                ranking_scope=visualization_config.ranking_scope,
+            )
+        )
     report_path = postproc.write_run_document(
         run_directory / "run_report.md",
         mesh_dirs=report_mesh_dirs,
@@ -249,8 +277,42 @@ def main(argv: list[str] | None = None) -> int:
         SystemExit: If argument parsing fails or required input is unavailable.
         Errors from configuration, comparisons, or output generation propagate.
     """
-    data_config_a, data_config_b, run_config = preproc.parse_runner_config(argv)
-    run_analysis(data_config_a, run_config, data_config_b)
+    data_config_a, data_config_b, run_config, visualization_config = (
+        preproc.parse_runner_config(argv)
+    )
+    if visualization_config.mode == "visualize":
+        if visualization_config.results_csv is None:
+            raise ValueError("--results-csv is required in visualize mode")
+        output_dir = (
+            visualization_config.output_dir
+            if visualization_config.output_dir is not None
+            else visualization_config.results_csv.parent / "contact_visualizations"
+        )
+        outputs = postproc.visualize_contact_results(
+            visualization_config.results_csv,
+            data_config_a.mesh_dir,
+            data_config_b.mesh_dir,
+            nm_per_native_unit=data_config_a.nm_per_native_unit,
+            output_dir=output_dir,
+            selection=visualization_config.selection,
+            top_n=visualization_config.top_n,
+            body_pair=visualization_config.body_pair,
+            threshold_nm=visualization_config.threshold_nm,
+            ranking_scope=visualization_config.ranking_scope,
+        )
+        for output_path in outputs:
+            print(f"Visualization written to: {output_path}")
+    else:
+        run_analysis(
+            data_config_a,
+            run_config,
+            data_config_b,
+            visualization_config=(
+                visualization_config
+                if visualization_config.mode == "analyze-and-visualize"
+                else None
+            ),
+        )
     return 0
 
 

@@ -17,7 +17,37 @@ CONTACTOME_DIR = Path(__file__).resolve().parents[1]
 if str(CONTACTOME_DIR) not in sys.path:
     sys.path.insert(0, str(CONTACTOME_DIR))
 
-from postproc import export_voxel_counts, plot_3d_points, plot_3d_points_interactive
+from postproc import (
+    export_voxel_counts,
+    plot_3d_points,
+    plot_3d_points_interactive,
+    visualize_contact_results,
+)
+from mainproc import NeuronComp
+
+
+def test_visualization_uses_neuroncomp_exclusive_threshold(tmp_path):
+    mesh_dir_a = tmp_path / "mesh-a"
+    mesh_dir_b = tmp_path / "mesh-b"
+    mesh_dir_a.mkdir()
+    mesh_dir_b.mkdir()
+    (mesh_dir_a / "1.obj").write_text("v 0 0 0\n", encoding="utf-8")
+    (mesh_dir_b / "2.obj").write_text("v 1 0 0\n", encoding="utf-8")
+    comparison = NeuronComp(mesh_dir_a, mesh_dir_b, base_res=1.0)
+
+    indices_at_boundary = comparison.adjacent_vertex_indices(
+        1,
+        2,
+        threshold_native=1.0,
+    )
+    indices_inside_threshold = comparison.adjacent_vertex_indices(
+        1,
+        2,
+        threshold_native=1.01,
+    )
+
+    assert [indices.tolist() for indices in indices_at_boundary] == [[], []]
+    assert [indices.tolist() for indices in indices_inside_threshold] == [[0], [0]]
 
 
 def test_plot_3d_points_returns_figure_and_plots_single_array():
@@ -302,3 +332,89 @@ def test_plot_3d_points_interactive_adds_plotly_voxel_wireframe(tmp_path):
     assert tuple(wireframe.y[3:6]) == (0.0, 2.0, None)
     assert tuple(wireframe.z[3:6]) == (4.0, 4.0, None)
     assert next(requested_path.parent.glob("contact_*.html")).is_file()
+
+
+def test_visualize_contact_results_reruns_detection_and_deduplicates_area_rows(tmp_path):
+    mesh_dir = tmp_path / "meshes"
+    mesh_dir.mkdir()
+    for body_id, offset in ((1, 0.0), (2, 0.1), (3, 10.0)):
+        (mesh_dir / f"{body_id}.obj").write_text(
+            f"v 0 0 {offset}\n"
+            f"v 1 0 {offset}\n"
+            f"v 0 1 {offset}\n"
+            "f 1 2 3\n",
+            encoding="utf-8",
+        )
+    results_csv = tmp_path / "all_contacting_pairs.csv"
+    with results_csv.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=[
+                "voxel_size_nm",
+                "threshold_nm",
+                "body_id_a",
+                "body_id_b",
+                "score",
+                "max_contact_area",
+            ],
+        )
+        writer.writeheader()
+        writer.writerows(
+            [
+                {
+                    "voxel_size_nm": 100,
+                    "threshold_nm": 0.5,
+                    "body_id_a": 1,
+                    "body_id_b": 2,
+                    "score": 3,
+                    "max_contact_area": 4,
+                },
+                {
+                    "voxel_size_nm": 200,
+                    "threshold_nm": 0.5,
+                    "body_id_a": 1,
+                    "body_id_b": 2,
+                    "score": 5,
+                    "max_contact_area": 4,
+                },
+                {
+                    "voxel_size_nm": 100,
+                    "threshold_nm": 0.5,
+                    "body_id_a": 1,
+                    "body_id_b": 3,
+                    "score": 10,
+                    "max_contact_area": 2,
+                },
+            ]
+        )
+
+    outputs = visualize_contact_results(
+        results_csv,
+        mesh_dir,
+        nm_per_native_unit=1.0,
+        output_dir=tmp_path / "visualizations",
+        selection="area",
+        top_n=1,
+    )
+
+    assert len(outputs) == 1
+    assert "contact_1_2_threshold_0.5nm" in outputs[0].name
+    html = outputs[0].read_text(encoding="utf-8")
+    assert "Contact faces A (1)" in html
+    assert "Detected vertices B (3)" in html
+    assert "Fully selected face area" in html
+    assert "mean 0.500 nm\\u00b2" in html
+    assert "0.500 nm" in html
+
+    score_outputs = visualize_contact_results(
+        results_csv,
+        mesh_dir,
+        nm_per_native_unit=1.0,
+        output_dir=tmp_path / "score-visualizations",
+        selection="score",
+        top_n=1,
+        ranking_scope="per-threshold",
+    )
+    assert len(score_outputs) == 2
+    assert any("_voxel_100nm" in path.name for path in score_outputs)
+    assert any("_voxel_200nm" in path.name for path in score_outputs)
