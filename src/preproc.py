@@ -1,15 +1,255 @@
+import argparse
 from scipy.spatial import KDTree
 import pandas as pd
 import numpy as np
-from typing import Optional, List, Union
+from typing import Optional, List, Sequence, Union
 from pathlib import Path
 import logging
 import json
 import os
 import asyncssh
 
+from config import DataConfig, RunConfig, VisualizationConfig
+
 logging.basicConfig(level=logging.INFO)
 
+# The preprocessing layer is the gateway to the analysis pipeline: it normalizes
+# CLI input, discovers mesh files, validates their geometry, and prepares the
+# per-body data structures used by the contact-detection code. These helpers are
+# intentionally small and explicit so the scientific steps remain easy to follow.
+
+
+def build_runner_argument_parser() -> argparse.ArgumentParser:
+    """Create the argument parser for local mesh comparison and visualization.
+
+    Returns:
+        An ``ArgumentParser`` containing mesh paths, sweep settings, execution
+        options, and output-directory arguments.
+    """
+    parser = argparse.ArgumentParser(
+        description="Analyze local OBJ mesh contacts or visualize saved contact results.",
+        epilog=(
+            "Examples:\n"
+            "  python src/runner.py --mesh-dir-a data/meshes/Dm4_meshes "
+            "--mesh-dir-b data/meshes/L3_meshes "
+            "--thresholds-nm 25 50 100 --voxel-sizes-nm 200 400\n\n"
+            "  python src/runner.py --mode visualize --results-csv results/all_contacting_pairs.csv "
+            "--mesh-dir-a data/meshes/Dm4_meshes --mesh-dir-b data/meshes/L3_meshes "
+            "--top-by-area 10\n\n"
+            "  python src/runner.py --mode analyze-and-visualize "
+            "--mesh-dir-a data/meshes/Dm4_meshes --mesh-dir-b data/meshes/L3_meshes\n\n"
+            "When --mesh-dir-b is omitted, the runner compares meshes within "
+            "mesh-dir-a."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        # Explicitly keep the standard -h/--help action enabled.
+        add_help=True,
+    )
+    parser.add_argument(
+        "--mesh-dir-a",
+        metavar="DIR",
+        help="Directory containing the first set of numeric-body-ID OBJ meshes.",
+    )
+    parser.add_argument(
+        "--mesh-dir-b",
+        metavar="DIR",
+        help="Second set of numeric-body-ID OBJ meshes (default: same as --mesh-dir-a).",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("analyze", "visualize", "analyze-and-visualize"),
+        default="analyze",
+        help="Execution mode (default: analyze).",
+    )
+    parser.add_argument(
+        "--results-csv",
+        metavar="CSV",
+        help="Existing all_contacting_pairs CSV (required in visualize mode).",
+    )
+    parser.add_argument(
+        "--thresholds-nm",
+        type=float,
+        nargs="+",
+        default=None,
+        metavar="NM",
+        help="One or more contact thresholds in nm (default: 25 50 75 100).",
+    )
+    parser.add_argument(
+        "--voxel-sizes-nm",
+        type=float,
+        nargs="+",
+        default=None,
+        metavar="NM",
+        help="One or more voxel sizes in nm (default: 200 400).",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=os.cpu_count() or 1,
+        help="Maximum number of worker threads (default: 8).",
+    )
+    parser.add_argument(
+        "--nm-per-native-unit",
+        type=float,
+        default=8.0,
+        help="Coordinate scale in nm per native mesh unit (default: 8).",
+    )
+    parser.add_argument(
+        "--output-dir",
+        metavar="DIR",
+        help="Output root (default: a named directory under mesh-dir-a's sibling exports directory).",
+    )
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--top-by-area",
+        type=int,
+        metavar="N",
+        help="Visualize the top N pairs ranked by min_contact_area.",
+    )
+    selection.add_argument(
+        "--top-by-score",
+        type=int,
+        metavar="N",
+        help="Visualize the top N pairs ranked by voxel score.",
+    )
+    selection.add_argument(
+        "--body-pair",
+        type=int,
+        nargs=2,
+        metavar=("BODY_ID_A", "BODY_ID_B"),
+        help="Visualize one body-ID pair; requires --threshold-nm.",
+    )
+    parser.add_argument(
+        "--threshold-nm",
+        type=float,
+        help="Threshold for --body-pair, in nm.",
+    )
+    parser.add_argument(
+        "--ranking-scope",
+        choices=("global", "per-threshold"),
+        default="global",
+        help=(
+            "Rank top-N selections globally or per threshold; score ranking "
+            "also groups per voxel size (default: global)."
+        ),
+    )
+    parser.add_argument(
+        "--visualization-output-dir",
+        metavar="DIR",
+        help="Directory for generated visualization HTML files.",
+    )
+    return parser
+
+def parse_runner_config(
+    argv: Sequence[str] | None = None,
+) -> tuple[DataConfig, DataConfig, RunConfig, VisualizationConfig]:
+    """Parse analysis and visualization options.
+
+    Optional run settings use established defaults. Analysis requires
+    ``--mesh-dir-a``; the second mesh directory defaults to the first.
+
+    Args:
+        argv: Optional command-line argument sequence; defaults to ``sys.argv``.
+
+    Returns:
+        Both mesh configs, run config, and visualization configuration.
+
+    Raises:
+        SystemExit: If required command-line arguments are missing or invalid.
+    """
+    parser = build_runner_argument_parser()
+    arguments = parser.parse_args(argv)
+
+    if not arguments.mesh_dir_a:
+        parser.print_help()
+        parser.exit(2, f"{parser.prog}: error: --mesh-dir-a is required\n")
+
+    if arguments.mode == "visualize" and arguments.results_csv is None:
+        parser.error("--results-csv is required when --mode visualize")
+    if arguments.mode != "visualize" and arguments.results_csv is not None:
+        parser.error("--results-csv can only be used with --mode visualize")
+
+    if (arguments.body_pair is None) != (arguments.threshold_nm is None):
+        parser.error("--body-pair and --threshold-nm must be provided together")
+    if arguments.body_pair is not None and arguments.ranking_scope != "global":
+        parser.error("--ranking-scope only applies to top-N selections")
+
+    selection_options_used = (
+        arguments.top_by_area is not None
+        or arguments.top_by_score is not None
+        or arguments.body_pair is not None
+        or arguments.ranking_scope != "global"
+        or arguments.visualization_output_dir is not None
+    )
+    if arguments.mode == "analyze" and selection_options_used:
+        parser.error("visualization options require --mode visualize or --mode analyze-and-visualize")
+
+    top_n = (
+        arguments.top_by_area
+        if arguments.top_by_area is not None
+        else arguments.top_by_score
+        if arguments.top_by_score is not None
+        else 10
+    )
+    if top_n < 1:
+        parser.error("top-N must be a positive integer")
+    if arguments.threshold_nm is not None and (
+        not np.isfinite(arguments.threshold_nm) or arguments.threshold_nm < 0
+    ):
+        parser.error("--threshold-nm must be finite and non-negative")
+
+    mesh_dir_a = Path(arguments.mesh_dir_a)
+    mesh_dir_b = Path(arguments.mesh_dir_b) if arguments.mesh_dir_b else mesh_dir_a
+    data_config_a = DataConfig(
+        mesh_dir=mesh_dir_a,
+        nm_per_native_unit=arguments.nm_per_native_unit,
+    )
+    data_config_b = DataConfig(
+        mesh_dir=mesh_dir_b,
+        nm_per_native_unit=arguments.nm_per_native_unit,
+    )
+    
+    # Keep established sweep defaults when the corresponding CLI options are omitted.
+    thresholds_nm = arguments.thresholds_nm or (25.0, 50.0, 75.0, 100.0)
+    voxel_sizes_nm = arguments.voxel_sizes_nm or (200.0, 400.0)
+    
+    if arguments.output_dir is None:
+        # Separate default roots by mesh-set names; runner adds a unique run folder below.
+        output_name = data_config_a.mesh_dir.name
+        if data_config_a.mesh_dir.expanduser().resolve() != data_config_b.mesh_dir.expanduser().resolve():
+            output_name += "_" + data_config_b.mesh_dir.name
+        output_dir = data_config_a.mesh_dir.parent / "exports" / output_name
+    else: output_dir = arguments.output_dir
+
+    run_config = RunConfig(
+        thresholds_nm=thresholds_nm,
+        voxel_size_nm=voxel_sizes_nm,
+        workers=arguments.workers,
+        output_dir=output_dir,
+    )
+    visualization_config = VisualizationConfig(
+        mode=arguments.mode,
+        results_csv=Path(arguments.results_csv) if arguments.results_csv else None,
+        selection=(
+            "pair" if arguments.body_pair is not None
+            else "score" if arguments.top_by_score is not None
+            else "area"
+        ),
+        top_n=top_n,
+        body_pair=tuple(arguments.body_pair) if arguments.body_pair is not None else None,
+        threshold_nm=arguments.threshold_nm,
+        ranking_scope=arguments.ranking_scope,
+        output_dir=(
+            Path(arguments.visualization_output_dir)
+            if arguments.visualization_output_dir is not None
+            else None
+        ),
+    )
+    return data_config_a, data_config_b, run_config, visualization_config
+
+# The dataset loader is intentionally flexible: it accepts tabular data in the
+# common neuroscience formats and then normalizes the ID and quality-control
+# columns that downstream contact analyses expect.
 def load_dataset(
     path: str | Path,
     rename_map_path: str | Path | None = None,
@@ -17,25 +257,36 @@ def load_dataset(
 ) -> pd.DataFrame:
     """Load a tabular dataset, optionally renaming columns using a JSON mapping.
 
-    CSV, TSV, text, Feather, and Parquet files (``.parquet`` or ``.pq``) are
-    supported. Without ``rename_map_path``, column names are left unchanged.
-    When provided, the JSON file must contain an object mapping existing column
-    names to their desired names, for example ``{"body_id": "bodyId",
-    "cell": "cell_type"}``.
+    Feather files are read with :func:`pandas.read_feather`, Parquet files
+    (``.parquet`` or ``.pq``) with :func:`pandas.read_parquet`, and CSV, TSV,
+    and text files with :func:`pandas.read_csv`. ``.txt`` files use automatic
+    separator detection, while any other suffix is also passed to
+    :func:`pandas.read_csv` with its default comma separator. Without
+    ``rename_map_path``, column names are left unchanged. When provided, the
+    JSON file must contain an object mapping existing column names to their
+    desired names, for example ``{"body_id": "bodyId", "cell": "cell_type"}``.
 
     Args:
-        path: Path to the CSV, TSV, text, Feather, or Parquet dataset.
+        path: Path to the tabular dataset.
         rename_map_path: Optional path to a JSON object mapping source column
             names to destination names.
         nan_check_columns: Optional list of column names used to filter rows;
             rows with a NaN value in any listed column are removed. Each column
-            must exist after any rename mapping is applied.
+            must be a string and exist after any rename mapping is applied.
 
     Returns:
         A DataFrame containing the loaded data after optional renaming and
-        cleanup. ``bodyId`` values are coerced to integers and rows with
-        missing values in ``nan_check_columns`` are dropped when that
-        argument is given.
+        cleanup. When a ``bodyId`` column exists, non-numeric values are
+        dropped and the remaining values are converted to integers. Rows with
+        missing values in ``nan_check_columns`` are also dropped when that
+        argument is given. The returned index is reset to be consecutive.
+
+    Raises:
+        FileNotFoundError: If the dataset or rename-map file does not exist.
+        ValueError: If the rename map is not a JSON object of string names, a
+            requested NaN-check column is missing, or the rename map is invalid
+            JSON.
+        TypeError: If ``nan_check_columns`` contains non-string entries.
     """
     # Resolve and validate the input path before selecting a reader.
     data_path = Path(path)
@@ -100,9 +351,12 @@ def load_dataset(
 def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
     """Read vertex coordinates from a Wavefront OBJ file.
 
+    Only ``v`` vertex records containing at least three coordinates are read.
+    The first three values after ``v`` are retained, while comments, faces,
+    normals, texture coordinates, and other records are ignored.
+
     Args:
-        obj_path: Path to the OBJ file. Only ``v`` vertex records are read;
-            faces, normals, and texture coordinates are ignored.
+        obj_path: Path to the OBJ file.
 
     Returns:
         A float NumPy array with shape ``(n_vertices, 3)``, containing the
@@ -137,27 +391,147 @@ def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
         raise ValueError(f"No vertices found in OBJ file: {path}")
     return np.asarray(vertices, dtype=float)
 
+def get_all_mesh_paths(mesh_dir: str | Path | None) -> dict[int, str]:
+    """Discover OBJ meshes with numeric body IDs beneath a directory.
+
+    Nested directories are searched recursively. Passing ``None`` represents
+    an omitted optional mesh set and returns an empty mapping.
+
+    Args:
+        mesh_dir: Directory containing ``<body_id>.obj`` files, optionally
+            nested beneath type-specific subdirectories.
+
+    Returns:
+        A mapping from numeric body IDs to resolved OBJ paths. An omitted
+        directory returns an empty mapping.
+
+    Raises:
+        FileNotFoundError: If the provided directory does not exist.
+        NotADirectoryError: If the provided path is not a directory.
+        ValueError: If no OBJ files with numeric stems are found.
+    """
+    # Scalar mesh directories are treated as optional in the self-comparison case,
+    # but a supplied directory must still be valid and populated with numeric OBJ
+    # entries. The body ID is the stable key across the rest of the pipeline.
+    if mesh_dir is None:
+        # A missing second mesh directory represents self-comparison, not an error.
+        return {}
+
+    # Normalize paths once so tilde expansion and returned absolute paths agree.
+    directory = Path(mesh_dir).expanduser().resolve()
+    if not directory.exists():
+        raise FileNotFoundError(f"Mesh directory not found: {directory}")
+    if not directory.is_dir():
+        raise NotADirectoryError(f"Mesh path is not a directory: {directory}")
+
+    # Use rglob so nested {neuron_type}/{body_id}.obj directories are also found.
+    mesh_paths = {
+        int(f.stem): str(f.resolve())
+        for f in directory.rglob("*.obj")
+        if f.stem.isdigit()
+    }
+    if not mesh_paths:
+        # An empty directory is usually a mistaken input and cannot produce pairs.
+        raise ValueError(f"No OBJ meshes with numeric body IDs found in {directory}")
+    return mesh_paths
+
+def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
+    """Read vertex coordinates and triangulated faces from a Wavefront OBJ file.
+
+    Positive and negative OBJ vertex indices are supported. Polygonal faces
+    are triangulated as a fan while preserving their original winding.
+    """
+    # Many OBJ files encode a single mesh as a list of vertices followed by faces.
+    # The conversion below keeps the geometric coordinates and also expands each
+    # polygonal face into triangles so downstream contact-area routines can work
+    # with a regular triangular mesh representation.
+    path = Path(obj_path)
+    if not path.exists():
+        raise FileNotFoundError(f"Mesh file not found: {path}")
+
+    vertices: list[list[float]] = []
+    faces: list[list[int]] = []
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            parts = stripped.split()
+            if parts[0] == "v" and len(parts) >= 4:
+                try:
+                    vertices.append([float(parts[1]), float(parts[2]), float(parts[3])])
+                except ValueError as exc:
+                    raise ValueError(f"Malformed vertex in OBJ file {path}: {stripped}") from exc
+            elif parts[0] == "f":
+                if len(parts) < 4:
+                    raise ValueError(f"Malformed face in OBJ file {path}: {stripped}")
+                face_indices = []
+                for part in parts[1:]:
+                    try:
+                        obj_index = int(part.split("/", 1)[0])
+                    except ValueError as exc:
+                        raise ValueError(f"Malformed face in OBJ file {path}: {stripped}") from exc
+                    if obj_index == 0:
+                        raise ValueError(f"Invalid zero-based OBJ face index in {path}: {stripped}")
+                    vertex_index = obj_index - 1 if obj_index > 0 else len(vertices) + obj_index
+                    if vertex_index < 0 or vertex_index >= len(vertices):
+                        raise ValueError(f"OBJ face index out of range in {path}: {stripped}")
+                    face_indices.append(vertex_index)
+
+                for index in range(1, len(face_indices) - 1):
+                    faces.append([face_indices[0], face_indices[index], face_indices[index + 1]])
+
+    if not vertices:
+        raise ValueError(f"No vertices found in OBJ file: {path}")
+    return (
+        np.asarray(vertices, dtype=float),
+        np.asarray(faces, dtype=np.int32).reshape((-1, 3)),
+    )
+
 def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
+    """Load every mesh's vertices into memory.
+
+    Args:
+        mesh_paths: Mapping from integer body IDs to local OBJ file paths.
+
+    Returns:
+        A mapping from each body ID to its ``(n_vertices, 3)`` float vertex
+        array, as returned by :func:`load_obj_vertices`.
+
+    Raises:
+        FileNotFoundError: If any OBJ file does not exist.
+        ValueError: If any OBJ file has malformed or missing vertices.
     """
-    saving memory by preloading all meshes given by mesh_paths
-    args:
-        mesh_paths == dict mapping int bodyids to local mesh path strings
-    
-    return:
-        dict mapping of body_id (int) to vertices (np.ndarray)
-    """
+    # Convert each mesh to a compact float32 array once so the comparison stage
+    # can query many point sets without repeatedly reparsing the file system.
     return {
-        body_id: load_obj_vertices(path) 
-        for body_id, path in mesh_paths.items()
+        bid: np.asarray(load_obj_vertices(path), dtype=np.float32)
+        for bid, path in mesh_paths.items()
         }
 
-def preload_meshtrees(mesh_vertices: dict[int, np.ndarray])-> dict[int, KDTree]:
+def preload_meshbounds(mesh_vertices: dict[int, np.ndarray]) -> dict[int, tuple[np.ndarray, np.ndarray]]:
     """
-    Pre-build KDTrees once per neuron (SciPy KDTree releases the GIL during queries)
-    args:
-        mesh_vertices == dict mapping bodyids to vertices (np.ndarray) 
-    return:
-        dict mapping of body_ids (int) to KDTree objects
+        Precompute Axis-Aligned Bounding Boxes (AABB) for instant spatial rejection
+        Bounds structure: (min_x, min_y, min_z), (max_x, max_y, max_z)
+    """
+    # The bounding-box test is a cheap geometric filter: if the boxes do not
+    # overlap at the supplied threshold, the expensive nearest-neighbor search can
+    # be skipped for that body pair.
+    return {
+        bid: (verts.min(axis=0), verts.max(axis=0))
+        for bid, verts in mesh_vertices.items() 
+    }
+
+def preload_meshtrees(mesh_vertices: dict[int, np.ndarray])-> dict[int, KDTree]:
+    """Build a reusable balanced KDTree for each neuron's vertices.
+
+    Args:
+        mesh_vertices: Mapping from integer body IDs to ``(n_vertices, 3)``
+            vertex arrays.
+
+    Returns:
+        A mapping from each body ID to a ``scipy.spatial.KDTree`` built from
+        its vertices with ``balanced_tree=True``.
     """
     return {
         body_id: KDTree(verts, balanced_tree=True)
@@ -178,13 +552,15 @@ async def fetch_mesh_via_sftp(
 
     Remote files are expected at ``{remote_root}/{neuron_type}/{body_id}.obj``
     and are saved beneath the same type-specific directory under ``local_root``.
-    Passing an empty ``meshes_by_type`` mapping checks the SSH connection only;
-    it does not start an SFTP session or access remote files.
+    Each local neuron-type directory is created as needed. Passing an empty
+    ``meshes_by_type`` mapping checks the SSH connection only; it does not start
+    an SFTP session, create local directories, or access remote files.
 
     Args:
         meshes_by_type: Mapping from neuron-type directory names to lists of
             integer body IDs whose OBJ meshes should be downloaded.
         remote_root: Remote directory containing the neuron-type directories.
+            A trailing slash is ignored.
         local_root: Local directory under which downloaded meshes are stored.
         host: SFTP server hostname.
         username: Account name used to authenticate with the server.
@@ -195,12 +571,16 @@ async def fetch_mesh_via_sftp(
 
     Returns:
         A nested mapping of neuron type to body ID to the downloaded local path.
+        Returns an empty mapping when ``meshes_by_type`` is empty.
 
     Raises:
-        RuntimeError: If AsyncSSH is not installed.
-        TypeError: If the mapping or its body-ID lists have invalid types.
+        RuntimeError: If the module-level ``asyncssh`` reference is ``None``.
+            Importing this module normally requires AsyncSSH; this check is
+            defensive.
+        TypeError: If the mapping, its keys, or its body-ID lists have invalid
+            types, or if a body ID is a boolean or non-integer.
         ValueError: If a neuron type is not a single directory name or a body
-            ID is not a non-negative integer.
+            ID is negative.
         Connection or transfer errors from AsyncSSH propagate to the caller.
     """
     # Require the optional SFTP library and a mapping before doing any work.
@@ -280,14 +660,16 @@ async def fetch_via_sftp(
     the destination directory already exists, the remote tree is merged into
     it instead of being nested inside it. A remote file is saved as
     ``local_root/<file name>``. Passing an empty ``paths`` list checks the
-    SSH connection only; it does not start an SFTP session or access remote
-    files.
+    SSH connection only; it does not start an SFTP session, create
+    ``local_root``, or access remote files.
 
     Args:
-        paths: Remote paths of the files or directories to download.
-        local_root: Local directory under which downloads are stored. It is
-            resolved to an absolute path and created, including any missing
-            parents, before anything is downloaded.
+        paths: Remote paths of the files or directories to download. Entries
+            must currently be ``str``; ``Path`` entries are rejected even
+            though the type annotation accepts them.
+        local_root: Local directory under which downloads are stored. When
+            ``paths`` is non-empty, it is resolved to an absolute path and
+            created, including any missing parents, before the transfer.
         host: SFTP server hostname.
         username: Account name used to authenticate with the server.
         password: Account password used to authenticate with the server.
@@ -297,14 +679,14 @@ async def fetch_via_sftp(
 
     Returns:
         A mapping of remote paths to the absolute local paths they were
-        downloaded to. It contains one entry per requested path (file or
-        directory) plus one entry per transferred file, keyed by the remote
-        path as reported by the server. Directories are not reported by the
-        underlying transfer, so empty directories are recreated locally but
-        are not keys in the mapping.
+        downloaded to. Entries are recorded from AsyncSSH's transfer progress
+        reports, so the mapping includes the requested files and any
+        directories reported during the recursive transfer, plus nested
+        transferred files. Empty directories are recreated locally but are not
+        keys in the mapping. Returns an empty mapping when ``paths`` is empty.
 
     Raises:
-        TypeError: If ``paths`` is not a list or holds non-``Path`` entries.
+        TypeError: If ``paths`` is not a list or holds non-``str`` entries.
         Connection or transfer errors from AsyncSSH propagate to the caller.
     """
     if not isinstance(paths, list):
@@ -318,7 +700,7 @@ async def fetch_via_sftp(
     downloads: dict[str, str] = {}
 
     def _record_transfer(srcpath: bytes, dstpath: bytes, copied: int, total: int) -> None:
-        """Map each transferred remote file to the local file it landed in."""
+        """Record each remote path reported by the recursive transfer."""
         downloads[os.fsdecode(srcpath)] = os.fsdecode(dstpath)
 
     # Pass credentials and use an explicit known-hosts file only when supplied.

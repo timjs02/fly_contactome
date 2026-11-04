@@ -17,10 +17,10 @@ from typing import Mapping
 import numpy as np
 
 if __package__:
-    from .my_methods import NeuronProcessing
-    from .preproc import load_obj_vertices
+    from ..mainproc import NeuronProcessing
+    from ..preproc import load_obj_vertices
 else:
-    from my_methods import NeuronProcessing
+    from mainproc import NeuronProcessing
     from preproc import load_obj_vertices
 
 

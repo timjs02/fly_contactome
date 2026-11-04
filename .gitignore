@@ -2,14 +2,12 @@
 /.flyenv
 /.pytest_cache
 /.vscode
-<<<<<<< HEAD
-*.code-workspace
-=======
+/.kilo
 fly_contactome.code-workspace
->>>>>>> dev
 *__pycache__
 token.txt
+serverconfig.txt
 *.obj
 pyrefly.toml
 data/run2.0/Mi1_comp/*.csv
-serverconfig.txt
+auth.txt
