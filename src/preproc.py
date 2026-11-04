@@ -28,14 +28,11 @@ def build_runner_argument_parser() -> argparse.ArgumentParser:
         description="Compare OBJ meshes and export a threshold/voxel-size sweep.",
         epilog=(
             "Examples:\n"
-            "  python src/runner.py --mesh-dir-a data/meshes/Dm4_meshes\n"
             "  python src/runner.py --mesh-dir-a data/meshes/Dm4_meshes "
             "--mesh-dir-b data/meshes/L3_meshes "
             "--thresholds-nm 25 50 100 --voxel-sizes-nm 200 400\n\n"
-            "With only --mesh-dir-a, each unique pair in that directory is "
-            "compared. Supplying --mesh-dir-b compares each mesh in A with "
-            "each mesh in B. If --mesh-dir-a is omitted, the program prints "
-            "this help and exits."
+            "Both mesh directories are required. Each mesh in A is compared "
+            "with each mesh in B."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         # Explicitly keep the standard -h/--help action enabled.
@@ -44,12 +41,14 @@ def build_runner_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--mesh-dir-a",
         metavar="DIR",
+        required=True,
         help="Directory containing the first set of numeric-body-ID OBJ meshes.",
     )
     parser.add_argument(
         "--mesh-dir-b",
         metavar="DIR",
-        help="Optional second mesh directory; when omitted, unique pairs in A are compared.",
+        required=True,
+        help="Directory containing the second set of numeric-body-ID OBJ meshes.",
     )
     parser.add_argument(
         "--thresholds-nm",
@@ -65,12 +64,12 @@ def build_runner_argument_parser() -> argparse.ArgumentParser:
         nargs="+",
         default=None,
         metavar="NM",
-        help="One or more voxel sizes in nm (default: 100 200 300 400).",
+        help="One or more voxel sizes in nm (default: 200 400).",
     )
     parser.add_argument(
         "--workers",
         type=int,
-        default=8,
+        default=os.cpu_count() or 1,
         help="Maximum number of worker threads (default: 8).",
     )
     parser.add_argument(
@@ -91,8 +90,8 @@ def parse_runner_config(
 ) -> tuple[DataConfig, DataConfig | None, RunConfig]:
     """Parse runner options and print help when the required mesh path is missing.
 
-    Optional run settings use established defaults. If the required mesh path
-    is missing, the full help message and examples are printed before exiting.
+    Optional run settings use established defaults. If the required mesh paths
+    are missing, the full help message and examples are printed before exiting.
 
     Args:
         argv: Optional command-line argument sequence; defaults to ``sys.argv``.
@@ -106,35 +105,29 @@ def parse_runner_config(
     parser = build_runner_argument_parser()
     arguments = parser.parse_args(argv)
 
-    if arguments.mesh_dir_a is None:
+    if not arguments.mesh_dir_a or not arguments.mesh_dir_b:
         # Show examples along with usage so a missing required path is actionable.
         parser.print_help()
-        parser.exit(2, f"{parser.prog}: error: --mesh-dir-a is required\n")
+        parser.exit(2, f"{parser.prog}: error: --mesh-dir-a and --mesh-dir-b are required\n")
 
     data_config_a = DataConfig(
         mesh_dir=arguments.mesh_dir_a,
         nm_per_native_unit=arguments.nm_per_native_unit,
     )
-    data_config_b = (
-        DataConfig(
-            mesh_dir=arguments.mesh_dir_b,
-            nm_per_native_unit=arguments.nm_per_native_unit,
-        )
-        if arguments.mesh_dir_b is not None
-        else None
+    data_config_b = DataConfig(
+        mesh_dir=arguments.mesh_dir_b,
+        nm_per_native_unit=arguments.nm_per_native_unit,
     )
-
+    
     # Keep established sweep defaults when the corresponding CLI options are omitted.
     thresholds_nm = arguments.thresholds_nm or (25.0, 50.0, 75.0, 100.0)
-    voxel_sizes_nm = arguments.voxel_sizes_nm or (100.0, 200.0, 300.0, 400.0)
+    voxel_sizes_nm = arguments.voxel_sizes_nm or (200.0, 400.0)
+    
     if arguments.output_dir is None:
         # Separate default roots by mesh-set names; runner adds a unique run folder below.
-        output_name = data_config_a.mesh_dir.name
-        if data_config_b is not None:
-            output_name += data_config_b.mesh_dir.name
+        output_name = data_config_a.mesh_dir.name + "_" + data_config_b.mesh_dir.name
         output_dir = data_config_a.mesh_dir.parent / "exports" / output_name
-    else:
-        output_dir = arguments.output_dir
+    else: output_dir = arguments.output_dir
 
     run_config = RunConfig(
         thresholds_nm=thresholds_nm,
