@@ -241,42 +241,58 @@ class NeuronComp(NeuronProcessing):
         meshbounds1, meshbounds2: dictionaries with body id key to tuple(minimum of vertices along axis 0, maximum of vertices along axis 0)
         meshtrees1, meshtrees2: dictionaries with body id key to a spatial KDTree object
     """
-    def __init__(self, meshdir1: Path | None = None, meshdir2: Path | None = None, base_res: float = 8.0) -> None:
-        self.base_res = base_res # baseline voxel resolution [nm] given by data, default 8 nm x 8 nm x 8 nm per coordinate unit
-        if meshdir1:
-            self.meshpaths1 = preproc.get_all_mesh_paths(meshdir1)
-        if meshdir2:
-            self.meshpaths2 = preproc.get_all_mesh_paths(meshdir2) 
+    def __init__(
+        self,
+        meshdir1: Path | None = None,
+        meshdir2: Path | None = None,
+        base_res: float = 8.0,
+    ) -> None:
+        """Load mesh sets and prepare their bounds and spatial indexes.
 
-        if self.meshpaths1:
-            self.mesh_verts1, self.mesh_faces1 = preproc.preload_meshes(self.meshpaths1)
-        
-        if self.meshpaths2:
-            self.mesh_verts2, self.mesh_faces2 = preproc.preload_meshes(self.meshpaths2)
-        #print(self.meshpaths1)
-        #print(self.meshpaths2)
-        print("Loaded vertices into float32 to reduce memory footprint")
+        Args:
+            meshdir1: Optional directory for the first mesh set.
+            meshdir2: Optional directory for the second mesh set.
+            base_res: Nanometers represented by one native coordinate unit.
 
-        if self.mesh_verts1:
-            self.meshbounds1: dict[int, tuple[np.ndarray, np.ndarray]] = preproc.preload_meshbounds(self.mesh_verts1)
-            if self.mesh_verts2:
-                self.meshbounds2: dict[int, tuple[np.ndarray, np.ndarray]] = preproc.preload_meshbounds(self.mesh_verts2)
-        if self.mesh_verts2:
-            self.meshbounds2: dict[int, tuple[np.ndarray, np.ndarray]] = preproc.preload_meshbounds(self.mesh_verts2)
-            if self.mesh_verts1:
-                self.meshbounds1: dict[int, tuple[np.ndarray, np.ndarray]] = preproc.preload_meshbounds(self.mesh_verts1)
-        print("Precomputed Axis-Aligned Bounding Boxes (AABB) for instant spatial rejection\nBounds structure: (min_x, min_y, min_z), (max_x, max_y, max_z)")
+        Raises:
+            FileNotFoundError: If a provided mesh directory does not exist.
+            NotADirectoryError: If a provided path is not a directory.
+            ValueError: If a provided directory has no numeric-ID OBJ meshes.
+        """
+        self.base_res = base_res
+        self.meshpaths1 = preproc.get_all_mesh_paths(meshdir1)
+        same_directory = (
+            meshdir1 is not None
+            and meshdir2 is not None
+            and Path(meshdir1).expanduser().resolve()
+            == Path(meshdir2).expanduser().resolve()
+        )
+        # A self-comparison needs only one copy of potentially large mesh data and indexes.
+        self.meshpaths2 = (
+            self.meshpaths1
+            if same_directory
+            else preproc.get_all_mesh_paths(meshdir2)
+        )
 
-        if self.mesh_verts1:
-            self.meshtrees1: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts1)
-            if self.mesh_verts2:
-                self.meshtrees2: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts2)
-        if self.mesh_verts2:
-            self.meshtrees2: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts2)
-            if self.mesh_verts1:
-                self.meshtrees1: dict[int, scipy.spatial.KDTree] = preproc.preload_meshtrees(self.mesh_verts1)
-        print("Prebuilt spatial KDTrees once per neuron")
-    
+        self.mesh_verts1 = preproc.preload_meshes(self.meshpaths1)
+        self.mesh_verts2 = (
+            self.mesh_verts1
+            if same_directory
+            else preproc.preload_meshes(self.meshpaths2)
+        )
+        self.meshbounds1 = preproc.preload_meshbounds(self.mesh_verts1)
+        self.meshbounds2 = (
+            self.meshbounds1
+            if same_directory
+            else preproc.preload_meshbounds(self.mesh_verts2)
+        )
+        self.meshtrees1 = preproc.preload_meshtrees(self.mesh_verts1)
+        self.meshtrees2 = (
+            self.meshtrees1
+            if same_directory
+            else preproc.preload_meshtrees(self.mesh_verts2)
+        )
+
     def adjacent_vertices(
         self,
         body_id_a: int,
@@ -467,32 +483,23 @@ class NeuronComp(NeuronProcessing):
         meshes: tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]],
         adjacent_indices: tuple[np.ndarray, np.ndarray],
     ) -> float:
-        """Estimate contact area from adjacent triangle patches, in nm².
+        """Estimate adjacent triangle-patch area in square nanometers.
 
-        For each mesh, only triangles whose three vertices are adjacent to the
-        opposing mesh are included. Triangle areas are summed in native units,
-        the two mesh patch areas are averaged, and the result is converted to
-        nm² by multiplying by ``base_res**2``. A mesh with no qualifying
-        triangles contributes a patch area of 0.
+        For each mesh, triangles whose three vertices are selected are summed
+        in native units; the two patch areas are averaged and scaled by
+        ``base_res**2``.
 
         Args:
-            meshes: A pair of ``(vertices, faces)`` tuples, ordered to match
-                ``adjacent_indices``. Vertices are native-unit coordinates
-                shaped ``(n_vertices, 3)``; faces are integer triangle indices
-                shaped ``(n_faces, 3)``.
-            adjacent_indices: A pair of one-dimensional integer index arrays
-                from :meth:`adjacent_vertex_indices`, identifying vertices in
-                each mesh that are near the opposing mesh.
+            meshes: Two ``(vertices, faces)`` tuples, one per mesh.
+            adjacent_indices: Integer vertex-index arrays for each mesh.
 
         Returns:
-            The averaged adjacent-patch area, in nm².
+            Mean selected triangle-patch area in square nanometers. A mesh
+            with no fully selected triangles contributes zero area.
 
         Raises:
-            ValueError: If ``meshes`` or ``adjacent_indices`` is not a pair,
-                ``base_res`` is not finite and strictly positive, vertices are
-                not finite ``(n, 3)`` arrays, faces are not integer ``(m, 3)``
-                arrays, or any face/index is out of range.
-            TypeError: If ``base_res`` is not numeric.
+            ValueError: If the input shapes, values, face indices, or scale
+                are invalid.
         """
         if not isinstance(meshes, tuple) or len(meshes) != 2:
             raise ValueError("meshes must be a pair of (vertices, faces) tuples")
@@ -555,7 +562,7 @@ class NeuronComp(NeuronProcessing):
                 raise ValueError(f"{name} adjacent triangle area is not finite")
             patch_areas.append(patch_area)
 
-        return float(np.mean(patch_areas) * self.base_res**2)
+        return float(np.mean(patch_areas) * base_res**2)
     
     def boxes_overlap(
         self, 
@@ -669,7 +676,17 @@ class NeuronComp(NeuronProcessing):
         threshold_native: float,
         voxel_size_nm: float,
     ) -> tuple[int, int, float, float]:
-    
+        """Return the shared-voxel score and vertex-span area for one pair.
+
+        ``threshold_native`` is expressed in mesh coordinate units;
+        ``voxel_size_nm`` is converted from nanometers by the existing voxel
+        counting method. The reported area is the larger of the two
+        vertex-span estimates, in square nanometers.
+
+        Returns:
+            First body ID, second body ID, shared-voxel score, and estimated
+            maximum contact area in nm².
+        """
         indices_a, indices_b = self.adjacent_vertex_indices(
             body_id_a, body_id_b, threshold_native
         )

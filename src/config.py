@@ -9,20 +9,24 @@ from pathlib import Path
 
 def _validated_float(
     name: str,
-    value: float,
+    value: Real,
     *,
     allow_zero: bool = False,
 ) -> float:
-    if not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise TypeError(f"{name} must be a real number")
+
+    normalized = float(value)
+    if not math.isfinite(normalized):
         raise ValueError(f"{name} must be finite")
 
     if allow_zero:
-        if value < 0:
+        if normalized < 0:
             raise ValueError(f"{name} must be non-negative")
-    elif value <= 0:
+    elif normalized <= 0:
         raise ValueError(f"{name} must be positive")
 
-    return value
+    return normalized
 
 
 def _validated_path(name: str, value: str | Path) -> Path:
@@ -84,6 +88,8 @@ class RunConfig:
     Distances are specified in nanometres.
     Threshold order is preserved.
     A single-threshold run uses a one-element sequence.
+    ``output_dir`` is the root under which the runner creates a unique
+    directory for each run.
     """
 
     def __init__(
@@ -113,17 +119,19 @@ class RunConfig:
         if len(set(thresholds)) != len(thresholds):
             raise ValueError("thresholds_nm must not contain duplicates")
 
+        if not isinstance(voxel_size_nm, (tuple, list)):
+            raise TypeError("voxel_size_nm must be a tuple or list")
+
+        if not voxel_size_nm:
+            raise ValueError("voxel_size_nm must not be empty")
+
         voxels = tuple(
-                    _validated_float(
-                        f"thresholds_nm[{index}]",
-                        voxelsize,
-                        allow_zero=True,
-                    )
-                    for index, voxelsize in enumerate(voxel_size_nm)
-                )
-    
+            _validated_float(f"voxel_size_nm[{index}]", voxel_size)
+            for index, voxel_size in enumerate(voxel_size_nm)
+        )
+
         if len(set(voxels)) != len(voxels):
-            raise ValueError("thresholds_nm must not contain duplicates")
+            raise ValueError("voxel_size_nm must not contain duplicates")
 
         if isinstance(workers, bool) or not isinstance(workers, int):
             raise TypeError("workers must be an integer")
