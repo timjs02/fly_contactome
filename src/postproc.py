@@ -918,3 +918,251 @@ def plot_3d_points_interactive(
 	path.parent.mkdir(parents=True, exist_ok=True)
 	fig.write_html(path, include_plotlyjs=True, auto_open=False)
 	return fig
+
+
+def visualize_contact_results(
+	results_csv: str | Path,
+	mesh_dir_a: str | Path,
+	mesh_dir_b: str | Path | None = None,
+	*,
+	nm_per_native_unit: float = 8.0,
+	output_dir: str | Path | None = None,
+	selection: str = "area",
+	top_n: int = 10,
+	body_pair: tuple[int, int] | None = None,
+	threshold_nm: float | None = None,
+	ranking_scope: str = "global",
+) -> list[Path]:
+	"""Visualize selected contact pairs from a saved comparison CSV.
+
+	The original OBJ meshes are reloaded for selected pairs, and their contact
+	vertices are recomputed with the same strict nearest-neighbor threshold
+	used by analysis. Fully selected triangles are highlighted alongside the
+	detected vertices in a self-contained Plotly HTML file.
+	"""
+	if selection not in {"area", "score", "pair"}:
+		raise ValueError("selection must be 'area', 'score', or 'pair'")
+	if ranking_scope not in {"global", "per-threshold"}:
+		raise ValueError("ranking_scope must be 'global' or 'per-threshold'")
+	if isinstance(top_n, bool) or not isinstance(top_n, int) or top_n < 1:
+		raise ValueError("top_n must be a positive integer")
+	if selection == "pair":
+		if body_pair is None or threshold_nm is None:
+			raise ValueError("body_pair and threshold_nm are required for pair selection")
+		if (
+			len(body_pair) != 2
+			or any(isinstance(body_id, bool) or not isinstance(body_id, int) for body_id in body_pair)
+		):
+			raise ValueError("body_pair must contain two integer body IDs")
+		if not np.isfinite(threshold_nm) or threshold_nm < 0:
+			raise ValueError("threshold_nm must be finite and non-negative")
+	elif body_pair is not None or threshold_nm is not None:
+		raise ValueError("body_pair and threshold_nm are only valid for pair selection")
+	if not np.isfinite(nm_per_native_unit) or nm_per_native_unit <= 0:
+		raise ValueError("nm_per_native_unit must be finite and positive")
+
+	csv_path = Path(results_csv).expanduser().resolve()
+	if not csv_path.is_file():
+		raise FileNotFoundError(f"Contact results CSV not found: {csv_path}")
+	pairs = pd.read_csv(csv_path)
+	required_columns = {
+		"body_id_a",
+		"body_id_b",
+		"threshold_nm",
+		"score",
+		"max_contact_area",
+		"voxel_size_nm",
+	}
+	missing_columns = sorted(required_columns - set(pairs.columns))
+	if missing_columns:
+		raise ValueError(
+			"Contact results CSV is missing required columns: "
+			+ ", ".join(missing_columns)
+		)
+	if pairs.empty:
+		raise ValueError(f"No contact records found in {csv_path}")
+
+	for column in required_columns:
+		pairs[column] = pd.to_numeric(pairs[column], errors="raise")
+	if not np.isfinite(pairs[list(required_columns)].to_numpy(dtype=float)).all():
+		raise ValueError("Contact results CSV contains non-finite numeric values")
+	for column in ("body_id_a", "body_id_b"):
+		values = pairs[column].to_numpy(dtype=float)
+		if not np.equal(values, np.floor(values)).all():
+			raise ValueError(f"{column} values must be integers")
+		pairs[column] = values.astype(np.int64)
+	if (pairs["threshold_nm"] < 0).any() or (pairs["voxel_size_nm"] <= 0).any():
+		raise ValueError("Thresholds must be non-negative and voxel sizes positive")
+	if (pairs["score"] < 0).any() or (pairs["max_contact_area"] < 0).any():
+		raise ValueError("Contact scores and areas must be non-negative")
+
+	pair_columns = ["body_id_a", "body_id_b", "threshold_nm"]
+	if selection == "pair":
+		assert body_pair is not None and threshold_nm is not None
+		pairs = pairs[
+			(pairs["body_id_a"] == body_pair[0])
+			& (pairs["body_id_b"] == body_pair[1])
+			& (pairs["threshold_nm"] == threshold_nm)
+		]
+		if pairs.empty:
+			raise ValueError(
+				f"No saved contact record for pair {body_pair} at {threshold_nm:g} nm"
+			)
+		pairs = (
+			pairs.sort_values(
+				["max_contact_area", "score", "voxel_size_nm"],
+				ascending=[False, False, True],
+				kind="stable",
+			)
+			.drop_duplicates(pair_columns)
+		)
+	else:
+		metric = "max_contact_area" if selection == "area" else "score"
+		group_columns = list(pair_columns)
+		if selection == "score" and ranking_scope == "per-threshold":
+			group_columns.append("voxel_size_nm")
+		pairs = (
+			pairs.sort_values(
+				[metric, *group_columns],
+				ascending=[False, *([True] * len(group_columns))],
+				kind="stable",
+			)
+			.drop_duplicates(group_columns)
+		)
+
+		if ranking_scope == "global":
+			pairs = pairs.head(top_n)
+		else:
+			rank_groups = ["threshold_nm"]
+			if selection == "score":
+				rank_groups.append("voxel_size_nm")
+			pairs = (
+				pairs.groupby(rank_groups, sort=True, group_keys=False)
+				.head(top_n)
+			)
+	if pairs.empty:
+		raise ValueError("No contact records match the visualization selection")
+
+	try:
+		from mainproc import NeuronComp
+		from preproc import get_all_mesh_paths, load_obj_mesh
+	except ImportError:
+		from .mainproc import NeuronComp
+		from .preproc import get_all_mesh_paths, load_obj_mesh
+
+	directory_a = Path(mesh_dir_a).expanduser().resolve()
+	directory_b = Path(mesh_dir_b).expanduser().resolve() if mesh_dir_b is not None else directory_a
+	paths_a = get_all_mesh_paths(directory_a)
+	paths_b = paths_a if directory_a == directory_b else get_all_mesh_paths(directory_b)
+	comparison = NeuronComp(directory_a, directory_b, base_res=nm_per_native_unit)
+	mesh_cache: dict[Path, tuple[np.ndarray, np.ndarray]] = {}
+
+	def load_body_mesh(paths: Mapping[int, str], body_id: int) -> tuple[np.ndarray, np.ndarray]:
+		if body_id not in paths:
+			raise FileNotFoundError(f"Body ID {body_id} has no OBJ mesh in the configured directory")
+		mesh_path = Path(paths[body_id]).resolve()
+		if mesh_path not in mesh_cache:
+			mesh_cache[mesh_path] = load_obj_mesh(mesh_path)
+		return mesh_cache[mesh_path]
+
+	destination = (
+		Path(output_dir).expanduser().resolve()
+		if output_dir is not None
+		else csv_path.parent / "contact_visualizations"
+	)
+	destination.mkdir(parents=True, exist_ok=True)
+	visualizations: list[Path] = []
+	for row in pairs.itertuples(index=False):
+		body_id_a = int(row.body_id_a)
+		body_id_b = int(row.body_id_b)
+		threshold = float(row.threshold_nm)
+		mesh_a = load_body_mesh(paths_a, body_id_a)
+		mesh_b = load_body_mesh(paths_b, body_id_b)
+		indices_a, indices_b = comparison.adjacent_vertex_indices(
+			body_id_a,
+			body_id_b,
+			threshold / nm_per_native_unit,
+		)
+		selected_a = np.zeros(len(mesh_a[0]), dtype=bool)
+		selected_b = np.zeros(len(mesh_b[0]), dtype=bool)
+		selected_a[indices_a] = True
+		selected_b[indices_b] = True
+		faces_a = mesh_a[1][selected_a[mesh_a[1]].all(axis=1)]
+		faces_b = mesh_b[1][selected_b[mesh_b[1]].all(axis=1)]
+		area_a = comparison.triangle_patch_area_nm2(mesh_a[0], mesh_a[1], indices_a)
+		area_b = comparison.triangle_patch_area_nm2(mesh_b[0], mesh_b[1], indices_b)
+
+		fig = go.Figure()
+		for label, (vertices, faces), selected_faces, selected_indices, color in (
+			("A", mesh_a, faces_a, indices_a, "#1f77b4"),
+			("B", mesh_b, faces_b, indices_b, "#ff7f0e"),
+		):
+			if len(faces):
+				fig.add_trace(
+					go.Mesh3d(
+						x=vertices[:, 0],
+						y=vertices[:, 1],
+						z=vertices[:, 2],
+						i=faces[:, 0],
+						j=faces[:, 1],
+						k=faces[:, 2],
+						name=f"Mesh {label}",
+						color=color,
+						opacity=0.16,
+						hoverinfo="skip",
+					)
+				)
+			if len(selected_faces):
+				fig.add_trace(
+					go.Mesh3d(
+						x=vertices[:, 0],
+						y=vertices[:, 1],
+						z=vertices[:, 2],
+						i=selected_faces[:, 0],
+						j=selected_faces[:, 1],
+						k=selected_faces[:, 2],
+						name=f"Contact faces {label} ({len(selected_faces)})",
+						color=color,
+						opacity=0.9,
+						flatshading=True,
+					)
+				)
+			if len(selected_indices):
+				contact_vertices = vertices[selected_indices]
+				fig.add_trace(
+					go.Scatter3d(
+						x=contact_vertices[:, 0],
+						y=contact_vertices[:, 1],
+						z=contact_vertices[:, 2],
+						mode="markers",
+						name=f"Detected vertices {label} ({len(selected_indices)})",
+						marker={"color": color, "size": 4, "symbol": "circle"},
+					)
+				)
+
+		fig.update_layout(
+			title=(
+				f"Contact {body_id_a}-{body_id_b} at {threshold:g} nm"
+				f"<br>CSV max contact area: {float(row.max_contact_area):,.3f} nm²"
+				f"<br>Fully selected face area: A {area_a:,.3f} nm²; "
+				f"B {area_b:,.3f} nm²; mean {(area_a + area_b) / 2:,.3f} nm²"
+			),
+			scene={
+				"xaxis_title": "X (native units)",
+				"yaxis_title": "Y (native units)",
+				"zaxis_title": "Z (native units)",
+				"aspectmode": "data",
+			},
+		)
+		voxel_suffix = (
+			f"_voxel_{float(row.voxel_size_nm):g}nm"
+			if selection == "score" and ranking_scope == "per-threshold"
+			else ""
+		)
+		output_path = _timestamped_path(
+			destination
+			/ f"contact_{body_id_a}_{body_id_b}_threshold_{threshold:g}nm{voxel_suffix}.html"
+		)
+		fig.write_html(output_path, include_plotlyjs=True, auto_open=False)
+		visualizations.append(output_path)
+	return visualizations
