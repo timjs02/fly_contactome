@@ -26,14 +26,30 @@ def build_runner_argument_parser() -> argparse.ArgumentParser:
         options, and output-directory arguments.
     """
     parser = argparse.ArgumentParser(
-        description="Compare OBJ meshes and export a threshold/voxel-size sweep."
+        description="Compare OBJ meshes and export a threshold/voxel-size sweep.",
+        epilog=(
+            "Examples:\n"
+            "  python src/runner.py --mesh-dir-a data/meshes/Dm4_meshes\n"
+            "  python src/runner.py --mesh-dir-a data/meshes/Dm4_meshes "
+            "--mesh-dir-b data/meshes/L3_meshes "
+            "--thresholds-nm 25 50 100 --voxel-sizes-nm 200 400\n\n"
+            "With only --mesh-dir-a, each unique pair in that directory is "
+            "compared. Supplying --mesh-dir-b compares each mesh in A with "
+            "each mesh in B. If --mesh-dir-a is omitted in an interactive "
+            "terminal, the program prompts for it."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        # Explicitly keep the standard -h/--help action enabled.
+        add_help=True,
     )
     parser.add_argument(
         "--mesh-dir-a",
+        metavar="DIR",
         help="Directory containing the first set of numeric-body-ID OBJ meshes.",
     )
     parser.add_argument(
         "--mesh-dir-b",
+        metavar="DIR",
         help="Optional second mesh directory; when omitted, unique pairs in A are compared.",
     )
     parser.add_argument(
@@ -66,6 +82,7 @@ def build_runner_argument_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--output-dir",
+        metavar="DIR",
         help="Output root (default: a named directory under mesh-dir-a's sibling exports directory).",
     )
     return parser
@@ -92,6 +109,7 @@ def parse_runner_config(
     parser = build_runner_argument_parser()
     arguments = parser.parse_args(argv)
 
+    # Prompt for missing required input only when stdin is interactive or a test callback was supplied.
     can_prompt = input_fn is not None or sys.stdin.isatty()
     if interactive is not None:
         can_prompt = interactive
@@ -300,8 +318,10 @@ def get_all_mesh_paths(mesh_dir: str | Path | None) -> dict[int, str]:
         ValueError: If no OBJ files with numeric stems are found.
     """
     if mesh_dir is None:
+        # A missing second mesh directory represents self-comparison, not an error.
         return {}
 
+    # Normalize paths once so tilde expansion and returned absolute paths agree.
     directory = Path(mesh_dir).expanduser().resolve()
     if not directory.exists():
         raise FileNotFoundError(f"Mesh directory not found: {directory}")
@@ -315,6 +335,7 @@ def get_all_mesh_paths(mesh_dir: str | Path | None) -> dict[int, str]:
         if f.stem.isdigit()
     }
     if not mesh_paths:
+        # An empty directory is usually a mistaken input and cannot produce pairs.
         raise ValueError(f"No OBJ meshes with numeric body IDs found in {directory}")
     return mesh_paths
 
