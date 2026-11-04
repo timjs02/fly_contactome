@@ -9,11 +9,7 @@ from scipy.spatial import KDTree
 import preproc
 
 class NeuronProcessing:
-    """Coordinate neuron meshes.
-
-    Mesh coordinates are stored in dataset-native units. ``base_res`` converts
-    between those units and nanometers for length- and area-based methods.
-
+    """Handle unit conversion and neuron annotation lookups (online and local).
     Args:
         base_res: Nanometers represented by one native coordinate unit.
     """
@@ -94,136 +90,17 @@ class NeuronProcessing:
         """
         return real_units / self.base_res
 
-    def find_nearby_neurons(self, bodyId: int, locations: list, annotations: pd.DataFrame, threshold_nm: float, resolution_nm: int = 8) -> pd.DataFrame:
-        """Convert a distance threshold for a not-yet-implemented neuron search.
+class NeuronDetection(NeuronProcessing):
+    """
 
-        This method is currently a stub. It converts ``threshold_nm`` to native
-        units and then ends; no neuron filtering or distance calculation is
-        performed. ``bodyId``, ``locations``, ``annotations``, and
-        ``resolution_nm`` are currently unused.
-
-        Args:
-            bodyId: The bodyId of the target neuron. Currently unused.
-            locations: Candidate locations for the search. Currently unused.
-            annotations: Local neuron annotations. Currently unused.
-            threshold_nm: Distance threshold in nanometers, converted to
-                native units.
-            resolution_nm: Voxel resolution in nanometers. Currently unused.
-
-        Returns:
-            ``None``. The declared ``pd.DataFrame`` return type describes the
-            intended behavior, not the current implementation.
-
-        Raises:
-            TypeError: If ``threshold_nm`` is not numeric.
-        """
-        threshold = self.get_native_units(threshold_nm)  # Convert threshold to native units
-        return pd.DataFrame()
-
-    def adjacent_vertices(
-        self,
-        vertices_a: np.ndarray,
-        vertices_b: np.ndarray,
-        threshold_nm: float,
-        *args, **kwargs
-        ) -> tuple[np.ndarray, np.ndarray]:
-        """Return vertices in each mesh that are near any vertex in the other.
-
-        A vertex is included when its nearest vertex in the other array is
-        strictly closer than ``threshold_nm``. This method delegates the
-        search to :meth:`adjacent_vertex_indices` and only selects coordinates.
-
-        Args:
-            vertices_a: First mesh's vertex coordinates, shaped ``(n, 3)``.
-            vertices_b: Second mesh's vertex coordinates, shaped ``(m, 3)``.
-            threshold_nm: Exclusive maximum distance, in nm. Must be finite and
-                non-negative.
-
-        Returns:
-            A pair ``(near_a, near_b)``. ``near_a`` contains vertices from
-            ``vertices_a`` near at least one vertex in ``vertices_b``;
-            ``near_b`` contains the reciprocal matches. Each result has shape
-            ``(number_of_matches, 3)`` and preserves the input coordinate
-            values and order. No matches yields arrays shaped ``(0, 3)``.
-
-        Raises:
-            ValueError: If an input is not a finite ``(n, 3)`` array, or if
-                ``threshold_nm`` is negative or non-finite.
-            TypeError: If ``threshold_nm`` is not numeric.
-        """
-        vertices_a = np.asarray(vertices_a, dtype=float)
-        vertices_b = np.asarray(vertices_b, dtype=float)
-        indices_a, indices_b = self.adjacent_vertex_indices(
-            vertices_a,
-            vertices_b,
-            threshold_nm,
-        )
-        return vertices_a[indices_a], vertices_b[indices_b]      
-
-    def adjacent_vertex_indices(
-        self,
-        vertices_a: np.ndarray,
-        vertices_b: np.ndarray,
-        threshold_nm: float,
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Find vertex indices near a vertex in the opposing mesh.
-
-        ``threshold_nm`` is converted to native units before searching. A
-        KDTree is built for each mesh, and each vertex is queried only against
-        the other mesh. A vertex qualifies when its nearest neighbor is
-        strictly closer than the converted threshold.
-
-        Args:
-            vertices_a: First mesh's vertex coordinates, shaped ``(n, 3)``.
-            vertices_b: Second mesh's vertex coordinates, shaped ``(m, 3)``.
-            threshold_nm: Exclusive maximum distance, in nm. Must be finite and
-                non-negative.
-
-        Returns:
-            A pair ``(indices_a, indices_b)`` of one-dimensional integer arrays.
-            ``indices_a`` indexes qualifying vertices in ``vertices_a`` and
-            ``indices_b`` indexes qualifying vertices in ``vertices_b``. The
-            indices are ordered by their original positions. Both arrays are
-            empty when either mesh is empty or no vertices qualify.
-
-        Raises:
-            ValueError: If an input is not a finite ``(n, 3)`` array, or if
-                ``threshold_nm`` is negative or non-finite.
-            TypeError: If ``threshold_nm`` is not numeric.
-        """
-        # KDTree coordinates use dataset-native units, so convert the nm cutoff first.
-        threshold = self.get_native_units(threshold_nm)
-
-        vertices_a = np.asarray(vertices_a, dtype=float)
-        vertices_b = np.asarray(vertices_b, dtype=float)
-
-        for name, vertices in (("vertices_a", vertices_a), ("vertices_b", vertices_b)):
-            if vertices.ndim != 2 or vertices.shape[1] != 3:
-                raise ValueError(f"{name} must have shape (n_vertices, 3)")
-            if not np.isfinite(vertices).all():
-                raise ValueError(f"{name} must contain only finite coordinates")
-
-        if not np.isfinite(threshold) or threshold < 0:
-            raise ValueError("threshold must be finite and non-negative")
-
-        # No cross-array matches are possible if either mesh has no vertices.
-        if len(vertices_a) == 0 or len(vertices_b) == 0:
-            return np.empty(0, dtype=np.intp), np.empty(0, dtype=np.intp)
-
+    Args:
+        NeuronProcessing (_type_): 
+    """
+    def find_nearby_neurons(self, bodyId: int, threshold_nm: float):
+        """Find neurons near a given neuron.
         
-        # Build one spatial index per mesh; each query below searches only the other mesh.
-        tree_a = KDTree(vertices_a, balanced_tree=True)
-        tree_b = KDTree(vertices_b, balanced_tree=True)
-
-        # For each A vertex, find its nearest B vertex; the distance bound avoids
-        # searching for matches beyond the cutoff (those distances are returned as inf).
-        distance_a, _ = tree_b.query(vertices_a, k=1, distance_upper_bound=threshold)
-
-        # Repeat in the opposite direction so qualifying vertices from both meshes are kept.
-        distance_b, _ = tree_a.query(vertices_b, k=1, distance_upper_bound=threshold)
-
-        # A finite nearest-neighbor distance means that vertex found a match within threshold.
-        return np.flatnonzero(np.isfinite(distance_a)), np.flatnonzero(np.isfinite(distance_b))
+        
+        """
 
 
 class NeuronComp(NeuronProcessing):
