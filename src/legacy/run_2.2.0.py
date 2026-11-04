@@ -7,7 +7,7 @@ from pathlib import Path
 import time, os
 import pandas as pd, numpy as np
 
-from my_methods import NeuronComp
+from mainproc import NeuronComp
 import postproc
 
 def main(meshdir1: Path, meshdir2: Path, threshold_candidates_nm, voxel_sizes_nm) -> int:

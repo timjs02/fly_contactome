@@ -11,7 +11,7 @@ if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
 from config import DataConfig, RunConfig
-from my_methods import NeuronComp
+from mainproc import NeuronComp
 from preproc import get_all_mesh_paths, parse_runner_config
 from runner import main, run_analysis
 
@@ -44,7 +44,6 @@ def test_parser_builds_configs_and_uses_defaults(tmp_path):
     mesh_dir = tmp_path / "mesh-set"
     data_config_a, data_config_b, run_config = parse_runner_config(
         ["--mesh-dir-a", str(mesh_dir)],
-        interactive=False,
     )
 
     assert data_config_a.mesh_dir == mesh_dir
@@ -54,38 +53,24 @@ def test_parser_builds_configs_and_uses_defaults(tmp_path):
     assert run_config.output_dir == tmp_path / "exports" / "mesh-set"
 
 
-def test_parser_prompts_for_missing_mesh_directory(tmp_path):
-    """Supply the required mesh path through the interactive prompt callback."""
-    prompted = []
-
-    def input_fn(prompt: str) -> str:
-        """Return the test mesh path while recording that prompting occurred."""
-        prompted.append(prompt)
-        return str(tmp_path / "interactive-meshes")
-
-    data_config_a, data_config_b, run_config = parse_runner_config(
-        [],
-        input_fn=input_fn,
-    )
-
-    assert prompted
-    assert data_config_a.mesh_dir == tmp_path / "interactive-meshes"
-    assert data_config_b is None
-    assert run_config.output_dir == tmp_path / "exports" / "interactive-meshes"
-
-
-def test_parser_reports_missing_path_without_interactive_input():
-    """Reject missing required input when prompting is disabled."""
+def test_parser_prints_help_and_examples_when_mesh_directory_is_missing(capsys):
+    """Print complete help and exit instead of prompting for the required path."""
     with pytest.raises(SystemExit) as error:
-        parse_runner_config([], interactive=False)
+        parse_runner_config([])
 
     assert error.value.code == 2
+    captured = capsys.readouterr()
+    help_text = " ".join(captured.out.split())
+    assert "--mesh-dir-a" in help_text
+    assert "Examples:" in help_text
+    assert "python src/runner.py --mesh-dir-a data/meshes/Dm4_meshes" in help_text
+    assert "--mesh-dir-a is required" in captured.err
 
 
 def test_parser_help_explains_options_defaults_and_comparison_modes(capsys):
     """Expose argparse help without requiring an input mesh directory."""
     with pytest.raises(SystemExit) as error:
-        parse_runner_config(["--help"], interactive=False)
+        parse_runner_config(["--help"])
 
     assert error.value.code == 0
     help_text = " ".join(capsys.readouterr().out.split())

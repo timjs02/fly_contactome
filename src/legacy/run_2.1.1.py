@@ -9,7 +9,7 @@ import pandas as pd
 
 
 import preproc
-from my_methods import NeuronProcessing
+from mainproc import NeuronProcessing
 
 t0 = time.time()
 

@@ -12,7 +12,7 @@ from typing import Sequence
 import numpy as np
 from navis.interfaces import neuprint as neu
 
-from my_methods import NeuronProcessing
+from mainproc import NeuronProcessing
 import preproc
 import postproc
 
