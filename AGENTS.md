@@ -7,10 +7,9 @@ Design philosophy: A "run" is an experiment or analysis pipeline conducted on co
 ## Directory Structure & Responsibilities
 
 - `src/`: contains scripts
-  - `./legacy/`: old run files
   - `./blender/`: blender visualization files
   - `config.py`: config for runs via the DataConfig and RunConfig classes
-  - `fetch.ipync`: used to retrieve files from remote sftp server
+  - `fetch.ipynb`: used to retrieve files from remote sftp server
   - `preproc.py`: functions for parsing, loading data, preloading data in runs to reduce memory footprint and get paths
   - `postproc.py`: funtions for plotting, exporting data after runs and documenting runs
   - `mainproc.py`: classes with functions used in analysis pipeline to detect adjacency of vertices and faces, contact area, comparing neuron pairs in memory and check bonding box overlap
@@ -24,7 +23,10 @@ Design philosophy: A "run" is an experiment or analysis pipeline conducted on co
 - Type checking: `pyright src/` (or `mypy src/`); use the checker selected/configured by the project.
 - Lint: `ruff check .`
 - Run a local mesh comparison: `python src/runner.py --help`
-- Example threshold/voxel sweep: `python src/runner.py --mesh-dir-a <DIR> --thresholds-nm 25 50 100 --voxel-sizes-nm 200 400`
+- Example threshold/voxel sweep: `python src/runner.py --mesh-dir-a <DIR> --mesh-dir-b <DIR> --thresholds-nm 25 50 100 --voxel-sizes-nm 200 400`
+- Visualize saved results without rerunning analysis: `python src/runner.py --mode visualize --results-csv <all_contacting_pairs.csv> --mesh-dir-a <DIR_A> --mesh-dir-b <DIR_B> --top-by-area 10`
+- Run analysis and visualize its top 10 contact areas: `python src/runner.py --mode analyze-and-visualize --mesh-dir-a <DIR_A> --mesh-dir-b <DIR_B>`
+- Rank scores by threshold and voxel size with `--ranking-scope per-threshold`; select one saved pair with `--body-pair <BODY_ID_A> <BODY_ID_B> --threshold-nm <NM>`.
 
 ## Code Conventions & Standards
 

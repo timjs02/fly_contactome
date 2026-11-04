@@ -9,30 +9,37 @@ import json
 import os
 import asyncssh
 
-if __package__:
-    from .config import DataConfig, RunConfig
-else:
-    from config import DataConfig, RunConfig
+from config import DataConfig, RunConfig, VisualizationConfig
 
 logging.basicConfig(level=logging.INFO)
 
+# The preprocessing layer is the gateway to the analysis pipeline: it normalizes
+# CLI input, discovers mesh files, validates their geometry, and prepares the
+# per-body data structures used by the contact-detection code. These helpers are
+# intentionally small and explicit so the scientific steps remain easy to follow.
+
 
 def build_runner_argument_parser() -> argparse.ArgumentParser:
-    """Create the argument parser for local mesh comparison.
+    """Create the argument parser for local mesh comparison and visualization.
 
     Returns:
         An ``ArgumentParser`` containing mesh paths, sweep settings, execution
         options, and output-directory arguments.
     """
     parser = argparse.ArgumentParser(
-        description="Compare OBJ meshes and export a threshold/voxel-size sweep.",
+        description="Analyze local OBJ mesh contacts or visualize saved contact results.",
         epilog=(
             "Examples:\n"
             "  python src/runner.py --mesh-dir-a data/meshes/Dm4_meshes "
             "--mesh-dir-b data/meshes/L3_meshes "
             "--thresholds-nm 25 50 100 --voxel-sizes-nm 200 400\n\n"
-            "Both mesh directories are required. Each mesh in A is compared "
-            "with each mesh in B."
+            "  python src/runner.py --mode visualize --results-csv results/all_contacting_pairs.csv "
+            "--mesh-dir-a data/meshes/Dm4_meshes --mesh-dir-b data/meshes/L3_meshes "
+            "--top-by-area 10\n\n"
+            "  python src/runner.py --mode analyze-and-visualize "
+            "--mesh-dir-a data/meshes/Dm4_meshes --mesh-dir-b data/meshes/L3_meshes\n\n"
+            "When --mesh-dir-b is omitted, the runner compares meshes within "
+            "mesh-dir-a."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         # Explicitly keep the standard -h/--help action enabled.
@@ -41,14 +48,23 @@ def build_runner_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--mesh-dir-a",
         metavar="DIR",
-        required=True,
         help="Directory containing the first set of numeric-body-ID OBJ meshes.",
     )
     parser.add_argument(
         "--mesh-dir-b",
         metavar="DIR",
-        required=True,
-        help="Directory containing the second set of numeric-body-ID OBJ meshes.",
+        help="Second set of numeric-body-ID OBJ meshes (default: same as --mesh-dir-a).",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("analyze", "visualize", "analyze-and-visualize"),
+        default="analyze",
+        help="Execution mode (default: analyze).",
+    )
+    parser.add_argument(
+        "--results-csv",
+        metavar="CSV",
+        help="Existing all_contacting_pairs CSV (required in visualize mode).",
     )
     parser.add_argument(
         "--thresholds-nm",
@@ -83,21 +99,60 @@ def build_runner_argument_parser() -> argparse.ArgumentParser:
         metavar="DIR",
         help="Output root (default: a named directory under mesh-dir-a's sibling exports directory).",
     )
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--top-by-area",
+        type=int,
+        metavar="N",
+        help="Visualize the top N pairs ranked by min_contact_area.",
+    )
+    selection.add_argument(
+        "--top-by-score",
+        type=int,
+        metavar="N",
+        help="Visualize the top N pairs ranked by voxel score.",
+    )
+    selection.add_argument(
+        "--body-pair",
+        type=int,
+        nargs=2,
+        metavar=("BODY_ID_A", "BODY_ID_B"),
+        help="Visualize one body-ID pair; requires --threshold-nm.",
+    )
+    parser.add_argument(
+        "--threshold-nm",
+        type=float,
+        help="Threshold for --body-pair, in nm.",
+    )
+    parser.add_argument(
+        "--ranking-scope",
+        choices=("global", "per-threshold"),
+        default="global",
+        help=(
+            "Rank top-N selections globally or per threshold; score ranking "
+            "also groups per voxel size (default: global)."
+        ),
+    )
+    parser.add_argument(
+        "--visualization-output-dir",
+        metavar="DIR",
+        help="Directory for generated visualization HTML files.",
+    )
     return parser
 
 def parse_runner_config(
     argv: Sequence[str] | None = None,
-) -> tuple[DataConfig, DataConfig | None, RunConfig]:
-    """Parse runner options and print help when the required mesh path is missing.
+) -> tuple[DataConfig, DataConfig, RunConfig, VisualizationConfig]:
+    """Parse analysis and visualization options.
 
-    Optional run settings use established defaults. If the required mesh paths
-    are missing, the full help message and examples are printed before exiting.
+    Optional run settings use established defaults. Analysis requires
+    ``--mesh-dir-a``; the second mesh directory defaults to the first.
 
     Args:
         argv: Optional command-line argument sequence; defaults to ``sys.argv``.
 
     Returns:
-        The first data config, optional second data config, and run config.
+        Both mesh configs, run config, and visualization configuration.
 
     Raises:
         SystemExit: If required command-line arguments are missing or invalid.
@@ -105,17 +160,52 @@ def parse_runner_config(
     parser = build_runner_argument_parser()
     arguments = parser.parse_args(argv)
 
-    if not arguments.mesh_dir_a or not arguments.mesh_dir_b:
-        # Show examples along with usage so a missing required path is actionable.
+    if not arguments.mesh_dir_a:
         parser.print_help()
-        parser.exit(2, f"{parser.prog}: error: --mesh-dir-a and --mesh-dir-b are required\n")
+        parser.exit(2, f"{parser.prog}: error: --mesh-dir-a is required\n")
 
+    if arguments.mode == "visualize" and arguments.results_csv is None:
+        parser.error("--results-csv is required when --mode visualize")
+    if arguments.mode != "visualize" and arguments.results_csv is not None:
+        parser.error("--results-csv can only be used with --mode visualize")
+
+    if (arguments.body_pair is None) != (arguments.threshold_nm is None):
+        parser.error("--body-pair and --threshold-nm must be provided together")
+    if arguments.body_pair is not None and arguments.ranking_scope != "global":
+        parser.error("--ranking-scope only applies to top-N selections")
+
+    selection_options_used = (
+        arguments.top_by_area is not None
+        or arguments.top_by_score is not None
+        or arguments.body_pair is not None
+        or arguments.ranking_scope != "global"
+        or arguments.visualization_output_dir is not None
+    )
+    if arguments.mode == "analyze" and selection_options_used:
+        parser.error("visualization options require --mode visualize or --mode analyze-and-visualize")
+
+    top_n = (
+        arguments.top_by_area
+        if arguments.top_by_area is not None
+        else arguments.top_by_score
+        if arguments.top_by_score is not None
+        else 10
+    )
+    if top_n < 1:
+        parser.error("top-N must be a positive integer")
+    if arguments.threshold_nm is not None and (
+        not np.isfinite(arguments.threshold_nm) or arguments.threshold_nm < 0
+    ):
+        parser.error("--threshold-nm must be finite and non-negative")
+
+    mesh_dir_a = Path(arguments.mesh_dir_a)
+    mesh_dir_b = Path(arguments.mesh_dir_b) if arguments.mesh_dir_b else mesh_dir_a
     data_config_a = DataConfig(
-        mesh_dir=arguments.mesh_dir_a,
+        mesh_dir=mesh_dir_a,
         nm_per_native_unit=arguments.nm_per_native_unit,
     )
     data_config_b = DataConfig(
-        mesh_dir=arguments.mesh_dir_b,
+        mesh_dir=mesh_dir_b,
         nm_per_native_unit=arguments.nm_per_native_unit,
     )
     
@@ -125,7 +215,9 @@ def parse_runner_config(
     
     if arguments.output_dir is None:
         # Separate default roots by mesh-set names; runner adds a unique run folder below.
-        output_name = data_config_a.mesh_dir.name + "_" + data_config_b.mesh_dir.name
+        output_name = data_config_a.mesh_dir.name
+        if data_config_a.mesh_dir.expanduser().resolve() != data_config_b.mesh_dir.expanduser().resolve():
+            output_name += "_" + data_config_b.mesh_dir.name
         output_dir = data_config_a.mesh_dir.parent / "exports" / output_name
     else: output_dir = arguments.output_dir
 
@@ -135,8 +227,29 @@ def parse_runner_config(
         workers=arguments.workers,
         output_dir=output_dir,
     )
-    return data_config_a, data_config_b, run_config
+    visualization_config = VisualizationConfig(
+        mode=arguments.mode,
+        results_csv=Path(arguments.results_csv) if arguments.results_csv else None,
+        selection=(
+            "pair" if arguments.body_pair is not None
+            else "score" if arguments.top_by_score is not None
+            else "area"
+        ),
+        top_n=top_n,
+        body_pair=tuple(arguments.body_pair) if arguments.body_pair is not None else None,
+        threshold_nm=arguments.threshold_nm,
+        ranking_scope=arguments.ranking_scope,
+        output_dir=(
+            Path(arguments.visualization_output_dir)
+            if arguments.visualization_output_dir is not None
+            else None
+        ),
+    )
+    return data_config_a, data_config_b, run_config, visualization_config
 
+# The dataset loader is intentionally flexible: it accepts tabular data in the
+# common neuroscience formats and then normalizes the ID and quality-control
+# columns that downstream contact analyses expect.
 def load_dataset(
     path: str | Path,
     rename_map_path: str | Path | None = None,
@@ -297,6 +410,9 @@ def get_all_mesh_paths(mesh_dir: str | Path | None) -> dict[int, str]:
         NotADirectoryError: If the provided path is not a directory.
         ValueError: If no OBJ files with numeric stems are found.
     """
+    # Scalar mesh directories are treated as optional in the self-comparison case,
+    # but a supplied directory must still be valid and populated with numeric OBJ
+    # entries. The body ID is the stable key across the rest of the pipeline.
     if mesh_dir is None:
         # A missing second mesh directory represents self-comparison, not an error.
         return {}
@@ -325,6 +441,10 @@ def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
     Positive and negative OBJ vertex indices are supported. Polygonal faces
     are triangulated as a fan while preserving their original winding.
     """
+    # Many OBJ files encode a single mesh as a list of vertices followed by faces.
+    # The conversion below keeps the geometric coordinates and also expands each
+    # polygonal face into triangles so downstream contact-area routines can work
+    # with a regular triangular mesh representation.
     path = Path(obj_path)
     if not path.exists():
         raise FileNotFoundError(f"Mesh file not found: {path}")
@@ -382,6 +502,8 @@ def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
         FileNotFoundError: If any OBJ file does not exist.
         ValueError: If any OBJ file has malformed or missing vertices.
     """
+    # Convert each mesh to a compact float32 array once so the comparison stage
+    # can query many point sets without repeatedly reparsing the file system.
     return {
         bid: np.asarray(load_obj_vertices(path), dtype=np.float32)
         for bid, path in mesh_paths.items()
@@ -392,6 +514,9 @@ def preload_meshbounds(mesh_vertices: dict[int, np.ndarray]) -> dict[int, tuple[
         Precompute Axis-Aligned Bounding Boxes (AABB) for instant spatial rejection
         Bounds structure: (min_x, min_y, min_z), (max_x, max_y, max_z)
     """
+    # The bounding-box test is a cheap geometric filter: if the boxes do not
+    # overlap at the supplied threshold, the expensive nearest-neighbor search can
+    # be skipped for that body pair.
     return {
         bid: (verts.min(axis=0), verts.max(axis=0))
         for bid, verts in mesh_vertices.items() 
