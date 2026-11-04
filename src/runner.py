@@ -9,7 +9,7 @@ from pathlib import Path
 
 import postproc, preproc
 from config import DataConfig, RunConfig
-from my_methods import NeuronComp
+from mainproc import NeuronComp
 
 
 def _pair_batches(
@@ -232,8 +232,8 @@ def main(argv: list[str] | None = None) -> int:
     """Parse options, run the mesh sweep, and write its linked run report.
 
     The parser accepts mesh directories and analysis settings from the command
-    line, prompting for the required first directory only when it is missing
-    and interactive input is available. Parsed arguments become the project's
+    line. If the required first directory is missing, it prints the full help
+    message and examples before exiting. Parsed arguments become the project's
     ``DataConfig`` and ``RunConfig`` objects. Those configs drive
     ``NeuronComp`` mesh loading, within-directory or cross-directory pair
     selection, bounded AABB-pruned comparisons, CSV export, and a timestamped

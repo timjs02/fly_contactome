@@ -1,9 +1,8 @@
 import argparse
-import sys
 from scipy.spatial import KDTree
 import pandas as pd
 import numpy as np
-from typing import Callable, Optional, List, Sequence, Union
+from typing import Optional, List, Sequence, Union
 from pathlib import Path
 import logging
 import json
@@ -35,8 +34,8 @@ def build_runner_argument_parser() -> argparse.ArgumentParser:
             "--thresholds-nm 25 50 100 --voxel-sizes-nm 200 400\n\n"
             "With only --mesh-dir-a, each unique pair in that directory is "
             "compared. Supplying --mesh-dir-b compares each mesh in A with "
-            "each mesh in B. If --mesh-dir-a is omitted in an interactive "
-            "terminal, the program prompts for it."
+            "each mesh in B. If --mesh-dir-a is omitted, the program prints "
+            "this help and exits."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         # Explicitly keep the standard -h/--help action enabled.
@@ -89,43 +88,31 @@ def build_runner_argument_parser() -> argparse.ArgumentParser:
 
 def parse_runner_config(
     argv: Sequence[str] | None = None,
-    *,
-    input_fn: Callable[[str], str] | None = None,
-    interactive: bool | None = None,
 ) -> tuple[DataConfig, DataConfig | None, RunConfig]:
-    """Parse runner options, prompting for the required mesh directory if needed.
+    """Parse runner options and print help when the required mesh path is missing.
 
-    Optional run settings use established defaults. When input is unavailable,
-    a missing required mesh path is reported through argparse's usage error.
+    Optional run settings use established defaults. If the required mesh path
+    is missing, the full help message and examples are printed before exiting.
 
     Args:
         argv: Optional command-line argument sequence; defaults to ``sys.argv``.
-        input_fn: Optional prompt function, useful for embedding and tests.
-        interactive: Override automatic TTY detection for prompting.
 
     Returns:
         The first data config, optional second data config, and run config.
+
+    Raises:
+        SystemExit: If required command-line arguments are missing or invalid.
     """
     parser = build_runner_argument_parser()
     arguments = parser.parse_args(argv)
 
-    # Prompt for missing required input only when stdin is interactive or a test callback was supplied.
-    can_prompt = input_fn is not None or sys.stdin.isatty()
-    if interactive is not None:
-        can_prompt = interactive
-    prompt = input_fn if input_fn is not None else input
-
-    mesh_dir_a = arguments.mesh_dir_a
-    if mesh_dir_a is None:
-        # Prompt only for the required first path; non-interactive callers get usage help.
-        if not can_prompt:
-            parser.error("provide --mesh-dir-a or run interactively to be prompted")
-        mesh_dir_a = prompt("Path to mesh directory A: ").strip()
-        if not mesh_dir_a:
-            parser.error("mesh directory A must not be empty")
+    if arguments.mesh_dir_a is None:
+        # Show examples along with usage so a missing required path is actionable.
+        parser.print_help()
+        parser.exit(2, f"{parser.prog}: error: --mesh-dir-a is required\n")
 
     data_config_a = DataConfig(
-        mesh_dir=mesh_dir_a,
+        mesh_dir=arguments.mesh_dir_a,
         nm_per_native_unit=arguments.nm_per_native_unit,
     )
     data_config_b = (
