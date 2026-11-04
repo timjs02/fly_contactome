@@ -13,6 +13,11 @@ from config import DataConfig, RunConfig, VisualizationConfig
 
 logging.basicConfig(level=logging.INFO)
 
+# The preprocessing layer is the gateway to the analysis pipeline: it normalizes
+# CLI input, discovers mesh files, validates their geometry, and prepares the
+# per-body data structures used by the contact-detection code. These helpers are
+# intentionally small and explicit so the scientific steps remain easy to follow.
+
 
 def build_runner_argument_parser() -> argparse.ArgumentParser:
     """Create the argument parser for local mesh comparison and visualization.
@@ -99,7 +104,7 @@ def build_runner_argument_parser() -> argparse.ArgumentParser:
         "--top-by-area",
         type=int,
         metavar="N",
-        help="Visualize the top N pairs ranked by max_contact_area.",
+        help="Visualize the top N pairs ranked by min_contact_area.",
     )
     selection.add_argument(
         "--top-by-score",
@@ -242,6 +247,9 @@ def parse_runner_config(
     )
     return data_config_a, data_config_b, run_config, visualization_config
 
+# The dataset loader is intentionally flexible: it accepts tabular data in the
+# common neuroscience formats and then normalizes the ID and quality-control
+# columns that downstream contact analyses expect.
 def load_dataset(
     path: str | Path,
     rename_map_path: str | Path | None = None,
@@ -402,6 +410,9 @@ def get_all_mesh_paths(mesh_dir: str | Path | None) -> dict[int, str]:
         NotADirectoryError: If the provided path is not a directory.
         ValueError: If no OBJ files with numeric stems are found.
     """
+    # Scalar mesh directories are treated as optional in the self-comparison case,
+    # but a supplied directory must still be valid and populated with numeric OBJ
+    # entries. The body ID is the stable key across the rest of the pipeline.
     if mesh_dir is None:
         # A missing second mesh directory represents self-comparison, not an error.
         return {}
@@ -430,6 +441,10 @@ def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
     Positive and negative OBJ vertex indices are supported. Polygonal faces
     are triangulated as a fan while preserving their original winding.
     """
+    # Many OBJ files encode a single mesh as a list of vertices followed by faces.
+    # The conversion below keeps the geometric coordinates and also expands each
+    # polygonal face into triangles so downstream contact-area routines can work
+    # with a regular triangular mesh representation.
     path = Path(obj_path)
     if not path.exists():
         raise FileNotFoundError(f"Mesh file not found: {path}")
@@ -487,6 +502,8 @@ def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
         FileNotFoundError: If any OBJ file does not exist.
         ValueError: If any OBJ file has malformed or missing vertices.
     """
+    # Convert each mesh to a compact float32 array once so the comparison stage
+    # can query many point sets without repeatedly reparsing the file system.
     return {
         bid: np.asarray(load_obj_vertices(path), dtype=np.float32)
         for bid, path in mesh_paths.items()
@@ -497,6 +514,9 @@ def preload_meshbounds(mesh_vertices: dict[int, np.ndarray]) -> dict[int, tuple[
         Precompute Axis-Aligned Bounding Boxes (AABB) for instant spatial rejection
         Bounds structure: (min_x, min_y, min_z), (max_x, max_y, max_z)
     """
+    # The bounding-box test is a cheap geometric filter: if the boxes do not
+    # overlap at the supplied threshold, the expensive nearest-neighbor search can
+    # be skipped for that body pair.
     return {
         bid: (verts.min(axis=0), verts.max(axis=0))
         for bid, verts in mesh_vertices.items() 

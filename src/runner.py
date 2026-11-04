@@ -41,6 +41,10 @@ def _pair_batches(
         possible_pairs = product(ordered_a, sorted(mesh_ids_b))
 
     batch: list[tuple[int, int]] = []
+    # The expensive mesh-comparison work is only worth scheduling for pairs whose
+    # axis-aligned bounding boxes already overlap in the native coordinate frame.
+    # This cheap pruning step avoids submitting a large number of irrelevant jobs to
+    # the thread pool while still preserving the exact geometry checks later.
     for body_id_a, body_id_b in possible_pairs:
         # Reuse NeuronComp's precomputed bounds and pruning rule before scheduling work.
         if not comparison.boxes_overlap(body_id_a, body_id_b, threshold_native):
@@ -84,7 +88,8 @@ def run_analysis(
     pairs, prunes them with ``NeuronComp.boxes_overlap()``, and submits
     bounded batches to ``NeuronComp.compare_pair_in_memory()`` for every
     threshold and voxel size. The existing comparison method supplies both
-    the voxel score and vertex-span area estimate. Finally, this function
+    the voxel score and minimum vertex-span area estimate (the smaller of the
+    two neurons' estimates). Finally, this function
     writes the per-run CSV outputs and Markdown report with artifact links.
     When ``visualization_config`` is provided, selected pair CSV records are
     visualized before the report is written and those HTML files are linked.
@@ -140,8 +145,12 @@ def run_analysis(
     )
     all_contact_records: list[dict[str, int | float]] = []
     candidate_pairs_by_threshold: dict[float, int] = {}
+    # A modest batch size keeps the thread pool busy without creating one future per
+    # possible body pair in extremely large mesh directories.
     batch_size = max(run_config.workers * 4, 1)
 
+    # The outer loop walks the requested contact thresholds in order so the CSV and
+    # report output stay interpretable and follow the same scientific sweep.
     print(f"\nTotal potential pairwise combinations: {total_pairs:,}")
     for threshold_nm in run_config.thresholds_nm:
         threshold_native = comparison.get_native_units(threshold_nm)
@@ -172,8 +181,8 @@ def run_analysis(
                     for voxel_size_nm in run_config.voxel_size_nm
                 }
                 for future in as_completed(futures):
-                    body_id_a, body_id_b, voxel_score, max_contact_area = future.result()
-                    if voxel_score > 0 or max_contact_area > 0:
+                    body_id_a, body_id_b, voxel_score, min_contact_area = future.result()
+                    if voxel_score > 0 or min_contact_area > 0:
                         contacts_at_threshold += 1
                         all_contact_records.append(
                             {
@@ -182,7 +191,7 @@ def run_analysis(
                                 "body_id_a": body_id_a,
                                 "body_id_b": body_id_b,
                                 "score": voxel_score,
-                                "max_contact_area": max_contact_area,
+                                "min_contact_area": min_contact_area,
                             }
                         )
 
@@ -303,6 +312,9 @@ def main(argv: list[str] | None = None) -> int:
         for output_path in outputs:
             print(f"Visualization written to: {output_path}")
     else:
+        # The analysis pass writes the threshold sweep outputs first; the optional
+        # visualization mode can then select a subset of those records for the HTML
+        # figures without re-running the expensive geometry search.
         run_analysis(
             data_config_a,
             run_config,

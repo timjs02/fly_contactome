@@ -56,6 +56,9 @@ class DataConfig:
         nm_per_native_unit: float = 8,
         annotation_path: str | Path | None = None,
     ) -> None:
+        # Keep the mesh source and the conversion scale together so later stages
+        # cannot silently mix native coordinate units with nanometre-based
+        # thresholds and area values.
         self._mesh_dir = _validated_path("mesh_dir", mesh_dir)
         self._nm_per_native_unit = _validated_float(
             "nm_per_native_unit",
@@ -100,6 +103,8 @@ class RunConfig:
         workers: int = 8,
         output_dir: str | Path = Path("results"),
     ) -> None:
+        # The sweep order matters for reporting, so the CLI input is normalized
+        # into a fixed tuple before any comparisons or ranking logic run.
         if not isinstance(thresholds_nm, (tuple, list)):
             raise TypeError("thresholds_nm must be a tuple or list")
 

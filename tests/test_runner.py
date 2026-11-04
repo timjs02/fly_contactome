@@ -10,6 +10,9 @@ SRC_DIRECTORY = PROJECT_ROOT / "src"
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
+# These tests lock down the public CLI contract for the mesh analysis runner.
+# They ensure default thresholds, output directories, and visualization options
+# stay stable as the scientific pipeline evolves.
 from config import DataConfig, RunConfig
 from mainproc import NeuronComp
 from preproc import get_all_mesh_paths, parse_runner_config
@@ -230,7 +233,7 @@ def test_main_visualizes_existing_results_without_running_analysis(tmp_path, mon
     _write_triangle(mesh_dir / "2.obj", z_offset=0.1)
     results_csv = tmp_path / "all_contacting_pairs.csv"
     results_csv.write_text(
-        "voxel_size_nm,threshold_nm,body_id_a,body_id_b,score,max_contact_area\n"
+        "voxel_size_nm,threshold_nm,body_id_a,body_id_b,score,min_contact_area\n"
         "10,1,1,2,3,0.5\n",
         encoding="utf-8",
     )
@@ -263,7 +266,7 @@ def test_main_visualizes_existing_results_without_running_analysis(tmp_path, mon
     assert len(outputs) == 1
     html = outputs[0].read_text(encoding="utf-8")
     assert "Contact 1-2 at 1 nm" in html
-    assert "CSV max contact area" in html
+    assert "CSV minimum contact area" in html
 
 
 @pytest.mark.parametrize("voxel_sizes", [[], [0.0], [-1.0]])
@@ -304,6 +307,11 @@ def test_run_analysis_compares_unique_pairs_and_links_outputs(tmp_path):
         summary_rows = list(csv.DictReader(handle))
     assert summary_rows[0]["contacting_pairs"] == "1"
     assert summary_rows[0]["total_score_sum"] == "3"
+    assert "total_pair_min_area_nm2" in summary_rows[0]
+    pairs_path = next(path for path in artifacts if path.name.startswith("all_contacting_pairs"))
+    with pairs_path.open(newline="", encoding="utf-8") as handle:
+        pair_rows = list(csv.DictReader(handle))
+    assert "min_contact_area" in pair_rows[0]
 
 
 def test_run_analysis_compares_across_directories_and_documents_empty_results(tmp_path):
@@ -348,9 +356,16 @@ def test_run_analysis_delegates_cross_directory_pairs_to_neuroncomp(tmp_path):
         summary_rows = list(csv.DictReader(handle))
     assert summary_rows[0]["contacting_pairs"] == "1"
     assert summary_rows[0]["total_score_sum"] == "3"
+    assert summary_rows[0]["total_pair_min_area_nm2"]
+    pairs_path = next(report_path.parent.glob("all_contacting_pairs*.csv"))
+    with pairs_path.open(newline="", encoding="utf-8") as handle:
+        pair_rows = list(csv.DictReader(handle))
+    assert "min_contact_area" in pair_rows[0]
 
 
-def test_neuroncomp_uses_the_second_directory_kdtrees_for_cross_comparison(tmp_path):
+def test_neuroncomp_uses_the_second_directory_kdtrees_for_cross_comparison(
+    tmp_path, monkeypatch
+):
     """Load each cross-set KDTree from its own directory and compare through NeuronComp."""
     mesh_dir_a = tmp_path / "set-a"
     mesh_dir_b = tmp_path / "set-b"
@@ -358,6 +373,11 @@ def test_neuroncomp_uses_the_second_directory_kdtrees_for_cross_comparison(tmp_p
     _write_triangle(mesh_dir_b / "2.obj", z_offset=0.1)
 
     comparison = NeuronComp(mesh_dir_a, mesh_dir_b, base_res=1.0)
+    monkeypatch.setattr(
+        comparison,
+        "vertex_span_surface_area",
+        lambda *_args, **_kwargs: (6.0, 2.0),
+    )
 
     np.testing.assert_array_equal(
         comparison.meshtrees1[1].data,
@@ -369,7 +389,7 @@ def test_neuroncomp_uses_the_second_directory_kdtrees_for_cross_comparison(tmp_p
     )
     assert comparison.boxes_overlap(1, 2, margin=1.0)
 
-    body_id_a, body_id_b, voxel_score, max_contact_area = (
+    body_id_a, body_id_b, voxel_score, min_contact_area = (
         comparison.compare_pair_in_memory(
             1,
             2,
@@ -380,7 +400,7 @@ def test_neuroncomp_uses_the_second_directory_kdtrees_for_cross_comparison(tmp_p
 
     assert (body_id_a, body_id_b) == (1, 2)
     assert voxel_score == 3
-    assert max_contact_area > 0
+    assert min_contact_area == 2.0
 
 
 def test_neuroncomp_reuses_preloaded_meshes_for_identical_directories(tmp_path):
