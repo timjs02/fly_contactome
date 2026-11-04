@@ -8,7 +8,7 @@ SRC_DIRECTORY = PROJECT_ROOT / "src"
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-from my_methods import NeuronComp, NeuronProcessing
+from mainproc import NeuronComp, NeuronProcessing
 from preproc import load_obj_mesh
 
 

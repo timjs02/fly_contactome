@@ -8,7 +8,7 @@ CONTACTOME_DIR = Path(__file__).resolve().parents[1]
 if str(CONTACTOME_DIR) not in sys.path:
     sys.path.insert(0, str(CONTACTOME_DIR))
 
-from my_methods import NeuronMethods
+from mainproc import NeuronMethods
 
 
 def test_find_nearby_mesh_vertices_returns_matches_from_both_meshes():

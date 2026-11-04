@@ -10,7 +10,7 @@ import pandas as pd
 
 import preproc
 from postproc import _timestamped_path
-from my_methods import NeuronProcessing
+from mainproc import NeuronProcessing
 
 t0 = time.time()
 
