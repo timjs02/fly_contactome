@@ -14,7 +14,10 @@ class NeuronProcessing:
         base_res: Nanometers represented by one native coordinate unit.
     """
     def __init__(self, base_res: float = 8.0) -> None:
-        self.base_res = base_res # baseline voxel resolution [nm] given by data, default 8 nm x 8 nm x 8 nm per coordinate unit
+        # Each mesh vertex position is stored in native dataset units, while the
+        # scientific thresholds and area metrics are reported in nanometres. This
+        # conversion factor keeps the comparison logic consistent across both.
+        self.base_res = base_res
 
     def get_neuprint_annotations(self, client: neu.Client, criteria: str) -> pd.DataFrame:
         """Fetch neuron annotations from a neuprint server.
@@ -145,6 +148,8 @@ class NeuronComp(NeuronProcessing):
             == Path(meshdir2).expanduser().resolve()
         )
         # A self-comparison needs only one copy of potentially large mesh data and indexes.
+        # Reusing the same loaded arrays and KD-trees keeps the run memory footprint
+        # manageable when comparing meshes against themselves.
         self.meshpaths2 = (
             self.meshpaths1
             if same_directory
@@ -201,6 +206,8 @@ class NeuronComp(NeuronProcessing):
                 ``threshold_nm`` is negative or non-finite.
             TypeError: If ``threshold_nm`` is not numeric.
         """
+        # The public-facing vertex query simply resolves the indices returned by the
+        # KD-tree-based proximity pass back to the original mesh coordinates.
         indices_a, indices_b = self.adjacent_vertex_indices(
             body_id_a,
             body_id_b,
@@ -241,6 +248,9 @@ class NeuronComp(NeuronProcessing):
             TypeError: If ``threshold_nm`` is not numeric.
         """
 
+        # This is the core geometric gate for the pipeline: each mesh is queried
+        # against the other with a nearest-neighbor threshold to find vertices that
+        # are close enough to count as a contact candidate.
         vertices_a = self.mesh_verts1[body_id_a]
         vertices_b = self.mesh_verts2[body_id_b]
 
@@ -315,6 +325,10 @@ class NeuronComp(NeuronProcessing):
         if not np.isfinite(resolution) or resolution <= 0:
             raise ValueError("resolution must be finite and strictly positive")
 
+        # The voxel score is a geometric proxy, not a true area measurement. It
+        # bins nearby vertices into small cubes and records the minimum count in any
+        # cube shared by both meshes, which is a useful summary of how tightly the
+        # contact region is sampled.
         point_clouds = []
         for name, points in zip(
                 ("vertices_a", "vertices_b"), 
@@ -374,6 +388,10 @@ class NeuronComp(NeuronProcessing):
         if not np.isfinite(base_res) or base_res <= 0:
             raise ValueError("base_res must be finite and strictly positive")
 
+        # The triangle-patch area is the geometric footprint of the contact region.
+        # We only keep triangles whose three vertices all lie in the nearby subset,
+        # which isolates the mesh patch that is actually inside the thresholded
+        # contact zone rather than the entire neuron surface.
         vertices = np.asarray(vertices)
         faces = np.asarray(faces)
         adjacent_indices = np.asarray(adjacent_indices)
@@ -402,12 +420,19 @@ class NeuronComp(NeuronProcessing):
         ):
             raise ValueError("adjacent_indices contain out-of-range values")
 
+        # Build a boolean mask that marks whether each mesh vertex is in the
+        # thresholded nearby set. A face contributes only if all three of its
+        # vertices are marked as adjacent, so the surface area reflects the actual
+        # contact patch rather than every face touching the neuron.
         adjacent_mask = np.zeros(len(vertices), dtype=bool)
         adjacent_mask[adjacent_indices] = True
         adjacent_faces = faces[adjacent_mask[faces].all(axis=1)]
         if adjacent_faces.size == 0:
             return 0.0
 
+        # Each triangle's contribution is computed from the cross product of two
+        # edge vectors; summing these magnitudes gives the total patch area in the
+        # native coordinate system before converting to nm^2.
         triangles = vertices[adjacent_faces].astype(float, copy=False)
         cross_products = np.cross(
             triangles[:, 1] - triangles[:, 0],
@@ -530,16 +555,16 @@ class NeuronComp(NeuronProcessing):
         threshold_native: float,
         voxel_size_nm: float,
     ) -> tuple[int, int, float, float]:
-        """Return the shared-voxel score and vertex-span area for one pair.
+        """Return the shared-voxel score and minimum vertex-span area for one pair.
 
         ``threshold_native`` is expressed in mesh coordinate units;
         ``voxel_size_nm`` is converted from nanometers by the existing voxel
-        counting method. The reported area is the larger of the two
-        vertex-span estimates, in square nanometers.
+        counting method. The reported area is the smaller of the two
+        vertex-span estimates, one from each neuron, in square nanometers.
 
         Returns:
             First body ID, second body ID, shared-voxel score, and estimated
-            maximum contact area in nm².
+            minimum contact area in nm².
         """
         indices_a, indices_b = self.adjacent_vertex_indices(
             body_id_a, body_id_b, threshold_native
@@ -551,6 +576,8 @@ class NeuronComp(NeuronProcessing):
             (indices_a, indices_b),
             resolution_nm=voxel_size_nm,
         )
-        max_area = max(self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b))
+        min_area = min(
+            self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b)
+        )
 
-        return (body_id_a, body_id_b, total_contact_score, max_area)
+        return (body_id_a, body_id_b, total_contact_score, min_area)

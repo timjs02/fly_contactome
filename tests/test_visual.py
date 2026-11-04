@@ -17,6 +17,9 @@ CONTACTOME_DIR = Path(__file__).resolve().parents[1]
 if str(CONTACTOME_DIR) not in sys.path:
     sys.path.insert(0, str(CONTACTOME_DIR))
 
+# The visualization tests cover the coordinate system, voxel overlays, and the
+# rendered geometric output. They act as a safety check that the plotting code
+# preserves the same spatial semantics as the contact analysis itself.
 from postproc import (
     export_voxel_counts,
     plot_3d_points,
@@ -334,7 +337,10 @@ def test_plot_3d_points_interactive_adds_plotly_voxel_wireframe(tmp_path):
     assert next(requested_path.parent.glob("contact_*.html")).is_file()
 
 
-def test_visualize_contact_results_reruns_detection_and_deduplicates_area_rows(tmp_path):
+@pytest.mark.parametrize("area_column", ("min_contact_area", "max_contact_area"))
+def test_visualize_contact_results_reruns_detection_and_deduplicates_area_rows(
+    tmp_path, area_column
+):
     mesh_dir = tmp_path / "meshes"
     mesh_dir.mkdir()
     for body_id, offset in ((1, 0.0), (2, 0.1), (3, 10.0)):
@@ -355,7 +361,7 @@ def test_visualize_contact_results_reruns_detection_and_deduplicates_area_rows(t
                 "body_id_a",
                 "body_id_b",
                 "score",
-                "max_contact_area",
+                area_column,
             ],
         )
         writer.writeheader()
@@ -367,7 +373,7 @@ def test_visualize_contact_results_reruns_detection_and_deduplicates_area_rows(t
                     "body_id_a": 1,
                     "body_id_b": 2,
                     "score": 3,
-                    "max_contact_area": 4,
+                    area_column: 4,
                 },
                 {
                     "voxel_size_nm": 200,
@@ -375,7 +381,7 @@ def test_visualize_contact_results_reruns_detection_and_deduplicates_area_rows(t
                     "body_id_a": 1,
                     "body_id_b": 2,
                     "score": 5,
-                    "max_contact_area": 4,
+                    area_column: 4,
                 },
                 {
                     "voxel_size_nm": 100,
@@ -383,7 +389,7 @@ def test_visualize_contact_results_reruns_detection_and_deduplicates_area_rows(t
                     "body_id_a": 1,
                     "body_id_b": 3,
                     "score": 10,
-                    "max_contact_area": 2,
+                    area_column: 2,
                 },
             ]
         )
@@ -404,6 +410,12 @@ def test_visualize_contact_results_reruns_detection_and_deduplicates_area_rows(t
     assert "Detected vertices B (3)" in html
     assert "Fully selected face area" in html
     assert "mean 0.500 nm\\u00b2" in html
+    expected_area_label = (
+        "CSV minimum contact area"
+        if area_column == "min_contact_area"
+        else "CSV legacy maximum contact area"
+    )
+    assert expected_area_label in html
     assert "0.500 nm" in html
 
     score_outputs = visualize_contact_results(

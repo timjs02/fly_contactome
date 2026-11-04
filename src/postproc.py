@@ -16,6 +16,12 @@ from mpl_toolkits.mplot3d.axes3d import Axes3D
 import plotly.graph_objects as go
 
 
+# The post-processing layer turns raw per-pair geometry into human-readable
+# reports, summary tables, and visualizations. The helper functions here are
+# intentionally strict about validation so that generated CSVs and figures remain
+# reproducible and easy to interpret.
+
+
 def _timestamped_path(path: str | Path) -> Path:
 	"""Insert a microsecond-resolution timestamp before a path's suffix.
 
@@ -451,8 +457,12 @@ def comparison_report(
     thresholds_nm: Sequence[float] = (),
     voxel_sizes_nm: Sequence[float] = (),
 ) -> list[Path]:
+    # Each row in the contact record list represents one pair/voxel combination that
+    # was deemed relevant by the geometry sweep. The export stage then summarizes
+    # those rows into a deterministic CSV set and a report that is easier to inspect.
     """Export contact-pair records and descriptive statistics as CSV files.
 
+    Pair areas are the minimum of the two neurons' vertex-span estimates.
     Empty results produce no files by default, preserving the existing
     behavior. Set ``include_empty`` to also write zero-contact summary rows
     and an empty contact-pair CSV for the supplied sweep settings.
@@ -467,15 +477,15 @@ def comparison_report(
             "threshold_nm",
             "voxel_size_nm",
             "contacting_pairs",
-            "total_max_area_nm2_sum",
-            "mean_max_area_nm2",
-            "std_max_area_nm2",
-            "median_max_area_nm2",
-            "iqr_max_area_nm2",
-            "min_max_area_nm2",
-            "q25_max_area_nm2",
-            "q75_max_area_nm2",
-            "max_max_area_nm2",
+            "total_pair_min_area_nm2",
+            "mean_pair_min_area_nm2",
+            "std_pair_min_area_nm2",
+            "median_pair_min_area_nm2",
+            "iqr_pair_min_area_nm2",
+            "min_pair_min_area_nm2",
+            "q25_pair_min_area_nm2",
+            "q75_pair_min_area_nm2",
+            "max_pair_min_area_nm2",
             "total_score_sum",
             "mean_score",
             "std_score",
@@ -496,7 +506,7 @@ def comparison_report(
                         "threshold_nm": threshold_nm,
                         "voxel_size_nm": voxel_size_nm,
                         "contacting_pairs": 0,
-                        "total_max_area_nm2_sum": 0.0,
+                        "total_pair_min_area_nm2": 0.0,
                         "total_score_sum": 0,
                     }
                 )
@@ -510,7 +520,7 @@ def comparison_report(
                 "body_id_a",
                 "body_id_b",
                 "score",
-                "max_contact_area",
+                "min_contact_area",
             )
         )
         export_dir.mkdir(parents=True, exist_ok=True)
@@ -529,7 +539,7 @@ def comparison_report(
         # 1. Compute parametric & non-parametric distribution statistics
         group_columns = ["threshold_nm", "voxel_size_nm"]
         grouped_scores = df_pairs.groupby(group_columns)["score"]
-        grouped_areas = df_pairs.groupby(group_columns)["max_contact_area"]
+        grouped_areas = df_pairs.groupby(group_columns)["min_contact_area"]
 
         stats_score_df = grouped_scores.describe()
         stats_areas_df = grouped_areas.describe()
@@ -538,7 +548,7 @@ def comparison_report(
         stats_score_df["total_score"] = grouped_scores.sum()
         stats_score_df["iqr"] = stats_score_df["75%"] - stats_score_df["25%"]
 
-        stats_areas_df["total_score"] = grouped_areas.sum()
+        stats_areas_df["total_area"] = grouped_areas.sum()
         stats_areas_df["iqr"] = stats_areas_df["75%"] - stats_areas_df["25%"]
 
         # 3. Clean up column names and index for reporting
@@ -559,15 +569,15 @@ def comparison_report(
 
         stats_areas_df = stats_areas_df.drop(columns=["count"]).reset_index().rename(
             columns={
-                "mean": "mean_max_area_nm2",
-                "std": "std_max_area_nm2",
-                "min": "min_max_area_nm2",
-                "25%": "q25_max_area_nm2",
-                "50%": "median_max_area_nm2",
-                "75%": "q75_max_area_nm2",
-                "max": "max_max_area_nm2",
-                "total_score": "total_max_area_nm2_sum",
-                "iqr": "iqr_max_area_nm2",
+                "mean": "mean_pair_min_area_nm2",
+                "std": "std_pair_min_area_nm2",
+                "min": "min_pair_min_area_nm2",
+                "25%": "q25_pair_min_area_nm2",
+                "50%": "median_pair_min_area_nm2",
+                "75%": "q75_pair_min_area_nm2",
+                "max": "max_pair_min_area_nm2",
+                "total_area": "total_pair_min_area_nm2",
+                "iqr": "iqr_pair_min_area_nm2",
             }
         )
 
@@ -588,16 +598,16 @@ def comparison_report(
             "threshold_nm",
             "voxel_size_nm",
             "contacting_pairs",
-			# Max surface area metrics (nm²)
-            "total_max_area_nm2_sum",
-            "mean_max_area_nm2",
-            "std_max_area_nm2",
-            "median_max_area_nm2",
-            "iqr_max_area_nm2",
-            "min_max_area_nm2",
-            "q25_max_area_nm2",
-            "q75_max_area_nm2",
-            "max_max_area_nm2",
+            # Per-pair minimum surface area metrics (nm²)
+            "total_pair_min_area_nm2",
+            "mean_pair_min_area_nm2",
+            "std_pair_min_area_nm2",
+            "median_pair_min_area_nm2",
+            "iqr_pair_min_area_nm2",
+            "min_pair_min_area_nm2",
+            "q25_pair_min_area_nm2",
+            "q75_pair_min_area_nm2",
+            "max_pair_min_area_nm2",
             # Voxel score metrics
             "total_score_sum",
             "mean_score",
@@ -620,7 +630,7 @@ def comparison_report(
         df_pairs.to_csv(pairs_csv_path, index=False)
 
         print("\n" + "=" * 110)
-        print("THRESHOLD SWEEP DISTRIBUTION SUMMARY (VOXEL SCORE & MAX SURFACE AREA [nm²])")
+        print("THRESHOLD SWEEP DISTRIBUTION SUMMARY (VOXEL SCORE & PAIR MINIMUM SURFACE AREA [nm²])")
         print("=" * 110)
         pd.set_option("display.max_columns", None)
         pd.set_option("display.width", 1000)
@@ -938,8 +948,13 @@ def visualize_contact_results(
 	The original OBJ meshes are reloaded for selected pairs, and their contact
 	vertices are recomputed with the same strict nearest-neighbor threshold
 	used by analysis. Fully selected triangles are highlighted alongside the
-	detected vertices in a self-contained Plotly HTML file.
+	detected vertices in a self-contained Plotly HTML file. Area ranking uses
+	``min_contact_area``; legacy ``max_contact_area`` CSVs remain accepted and
+	are labeled as legacy maximum-area values.
 	"""
+	# Validate the user-facing selection semantics before touching any data. The
+	# visualization mode determines whether we rank by contact area, voxel score, or
+	# a single body-pair query, and those modes have different required arguments.
 	if selection not in {"area", "score", "pair"}:
 		raise ValueError("selection must be 'area', 'score', or 'pair'")
 	if ranking_scope not in {"global", "per-threshold"}:
@@ -961,6 +976,9 @@ def visualize_contact_results(
 	if not np.isfinite(nm_per_native_unit) or nm_per_native_unit <= 0:
 		raise ValueError("nm_per_native_unit must be finite and positive")
 
+	# The CSV we visualize is an export of the mesh-analysis sweep, so we re-use the
+	# same scientific semantics (thresholds, score, and area) and reject malformed
+	# or non-numeric rows before building the Plotly scenes.
 	csv_path = Path(results_csv).expanduser().resolve()
 	if not csv_path.is_file():
 		raise FileNotFoundError(f"Contact results CSV not found: {csv_path}")
@@ -970,7 +988,6 @@ def visualize_contact_results(
 		"body_id_b",
 		"threshold_nm",
 		"score",
-		"max_contact_area",
 		"voxel_size_nm",
 	}
 	missing_columns = sorted(required_columns - set(pairs.columns))
@@ -979,9 +996,29 @@ def visualize_contact_results(
 			"Contact results CSV is missing required columns: "
 			+ ", ".join(missing_columns)
 		)
+	area_column = "min_contact_area"
+	if area_column not in pairs.columns:
+		if "max_contact_area" not in pairs.columns:
+			raise ValueError(
+				"Contact results CSV is missing required column: "
+				"min_contact_area (or legacy max_contact_area)"
+			)
+		area_column = "max_contact_area"
+	area_label = (
+		"minimum contact area"
+		if area_column == "min_contact_area"
+		else "legacy maximum contact area"
+	)
+	# Keep the downstream ranking logic consistent by normalizing all area values to
+	# the same column name, even when older CSV exports used the legacy field name.
+	pairs["min_contact_area"] = pairs[area_column]
+	required_columns.add("min_contact_area")
 	if pairs.empty:
 		raise ValueError(f"No contact records found in {csv_path}")
 
+	# Coerce every important numeric field to a real number. This catches malformed
+	# CSV rows early and prevents a bad floating-point value from passing through to
+	# the 3D rendering step.
 	for column in required_columns:
 		pairs[column] = pd.to_numeric(pairs[column], errors="raise")
 	if not np.isfinite(pairs[list(required_columns)].to_numpy(dtype=float)).all():
@@ -993,9 +1030,12 @@ def visualize_contact_results(
 		pairs[column] = values.astype(np.int64)
 	if (pairs["threshold_nm"] < 0).any() or (pairs["voxel_size_nm"] <= 0).any():
 		raise ValueError("Thresholds must be non-negative and voxel sizes positive")
-	if (pairs["score"] < 0).any() or (pairs["max_contact_area"] < 0).any():
+	if (pairs["score"] < 0).any() or (pairs["min_contact_area"] < 0).any():
 		raise ValueError("Contact scores and areas must be non-negative")
 
+	# Build the ranking query that determines which saved entries become individual
+	# HTML visualizations. The pair mode chooses one exact pair/threshold, while the
+	# top-N modes rank by area or score across the saved sweep output.
 	pair_columns = ["body_id_a", "body_id_b", "threshold_nm"]
 	if selection == "pair":
 		assert body_pair is not None and threshold_nm is not None
@@ -1010,14 +1050,14 @@ def visualize_contact_results(
 			)
 		pairs = (
 			pairs.sort_values(
-				["max_contact_area", "score", "voxel_size_nm"],
+				["min_contact_area", "score", "voxel_size_nm"],
 				ascending=[False, False, True],
 				kind="stable",
 			)
 			.drop_duplicates(pair_columns)
 		)
 	else:
-		metric = "max_contact_area" if selection == "area" else "score"
+		metric = "min_contact_area" if selection == "area" else "score"
 		group_columns = list(pair_columns)
 		if selection == "score" and ranking_scope == "per-threshold":
 			group_columns.append("voxel_size_nm")
@@ -1043,6 +1083,9 @@ def visualize_contact_results(
 	if pairs.empty:
 		raise ValueError("No contact records match the visualization selection")
 
+	# After selecting the relevant CSV rows, reload the actual mesh OBJ files to
+	# reconstruct the contact geometry. This ensures that the HTML scenes match the
+	# original mesh data rather than only the summary values exported from the run.
 	try:
 		from mainproc import NeuronComp
 		from preproc import get_all_mesh_paths, load_obj_mesh
@@ -1055,6 +1098,8 @@ def visualize_contact_results(
 	paths_a = get_all_mesh_paths(directory_a)
 	paths_b = paths_a if directory_a == directory_b else get_all_mesh_paths(directory_b)
 	comparison = NeuronComp(directory_a, directory_b, base_res=nm_per_native_unit)
+	# Cache meshes by path so each OBJ file is parsed only once even when multiple
+	# contact rows involve the same neuron body.
 	mesh_cache: dict[Path, tuple[np.ndarray, np.ndarray]] = {}
 
 	def load_body_mesh(paths: Mapping[int, str], body_id: int) -> tuple[np.ndarray, np.ndarray]:
@@ -1073,22 +1118,32 @@ def visualize_contact_results(
 	destination.mkdir(parents=True, exist_ok=True)
 	visualizations: list[Path] = []
 	for row in pairs.itertuples(index=False):
+		# Every saved row is turned into one standalone Plotly figure. The figure uses
+		# the same threshold and mesh geometry that defined the original contact.
 		body_id_a = int(row.body_id_a)
 		body_id_b = int(row.body_id_b)
 		threshold = float(row.threshold_nm)
 		mesh_a = load_body_mesh(paths_a, body_id_a)
 		mesh_b = load_body_mesh(paths_b, body_id_b)
+		# Recompute the nearby vertex indices from the original mesh data to make sure
+		# the rendered points match the thresholded contact points from the analysis.
 		indices_a, indices_b = comparison.adjacent_vertex_indices(
 			body_id_a,
 			body_id_b,
 			threshold / nm_per_native_unit,
 		)
+		# A per-mesh boolean mask is used to identify which vertices and which faces
+		# belong to the contact region, since only fully selected triangles should be
+		# highlighted as the actual patch.
 		selected_a = np.zeros(len(mesh_a[0]), dtype=bool)
 		selected_b = np.zeros(len(mesh_b[0]), dtype=bool)
 		selected_a[indices_a] = True
 		selected_b[indices_b] = True
 		faces_a = mesh_a[1][selected_a[mesh_a[1]].all(axis=1)]
 		faces_b = mesh_b[1][selected_b[mesh_b[1]].all(axis=1)]
+		# The triangle-patch area is a geometric summary of the selected contact region.
+		# This value is included in the figure title so the viewer can immediately see
+		# the scale of the patch being rendered.
 		area_a = comparison.triangle_patch_area_nm2(mesh_a[0], mesh_a[1], indices_a)
 		area_b = comparison.triangle_patch_area_nm2(mesh_b[0], mesh_b[1], indices_b)
 
@@ -1097,6 +1152,8 @@ def visualize_contact_results(
 			("A", mesh_a, faces_a, indices_a, "#1f77b4"),
 			("B", mesh_b, faces_b, indices_b, "#ff7f0e"),
 		):
+			# Plot the full mesh as a translucent shell to give context; the selected
+			# contact patch is then overlaid more strongly on top.
 			if len(faces):
 				fig.add_trace(
 					go.Mesh3d(
@@ -1112,6 +1169,8 @@ def visualize_contact_results(
 						hoverinfo="skip",
 					)
 				)
+			# The contact patch itself is drawn with greater opacity and full shading so
+			# the actual thresholded region stands out from the rest of the neuron.
 			if len(selected_faces):
 				fig.add_trace(
 					go.Mesh3d(
@@ -1127,6 +1186,9 @@ def visualize_contact_results(
 						flatshading=True,
 					)
 				)
+			# Individual nearby vertices are then placed on top as smaller markers so
+			# the raw thresholded contact points remain visible even when the face patch
+			# is dense or partially occluded.
 			if len(selected_indices):
 				contact_vertices = vertices[selected_indices]
 				fig.add_trace(
@@ -1140,10 +1202,13 @@ def visualize_contact_results(
 					)
 				)
 
+		# The figure title combines the pair identity, threshold, exported area metric,
+		# and the fully selected contact-patch area so the generated HTML is self-
+		# explanatory when opened in a browser or exported to a report.
 		fig.update_layout(
 			title=(
 				f"Contact {body_id_a}-{body_id_b} at {threshold:g} nm"
-				f"<br>CSV max contact area: {float(row.max_contact_area):,.3f} nm²"
+				f"<br>CSV {area_label}: {float(row.min_contact_area):,.3f} nm²"
 				f"<br>Fully selected face area: A {area_a:,.3f} nm²; "
 				f"B {area_b:,.3f} nm²; mean {(area_a + area_b) / 2:,.3f} nm²"
 			),
@@ -1159,6 +1224,8 @@ def visualize_contact_results(
 			if selection == "score" and ranking_scope == "per-threshold"
 			else ""
 		)
+		# Write each plot as an independent HTML asset so users can inspect the most
+		# relevant contact events without opening the full run report.
 		output_path = _timestamped_path(
 			destination
 			/ f"contact_{body_id_a}_{body_id_b}_threshold_{threshold:g}nm{voxel_suffix}.html"
