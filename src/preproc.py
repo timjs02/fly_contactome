@@ -1,14 +1,161 @@
+import argparse
+import sys
 from scipy.spatial import KDTree
 import pandas as pd
 import numpy as np
-from typing import Optional, List, Union
+from typing import Callable, Optional, List, Sequence, Union
 from pathlib import Path
 import logging
 import json
 import os
 import asyncssh
 
+if __package__:
+    from .config import DataConfig, RunConfig
+else:
+    from config import DataConfig, RunConfig
+
 logging.basicConfig(level=logging.INFO)
+
+
+def build_runner_argument_parser() -> argparse.ArgumentParser:
+    """Create the argument parser for local mesh comparison.
+
+    Returns:
+        An ``ArgumentParser`` containing mesh paths, sweep settings, execution
+        options, and output-directory arguments.
+    """
+    parser = argparse.ArgumentParser(
+        description="Compare OBJ meshes and export a threshold/voxel-size sweep.",
+        epilog=(
+            "Examples:\n"
+            "  python src/runner.py --mesh-dir-a data/meshes/Dm4_meshes\n"
+            "  python src/runner.py --mesh-dir-a data/meshes/Dm4_meshes "
+            "--mesh-dir-b data/meshes/L3_meshes "
+            "--thresholds-nm 25 50 100 --voxel-sizes-nm 200 400\n\n"
+            "With only --mesh-dir-a, each unique pair in that directory is "
+            "compared. Supplying --mesh-dir-b compares each mesh in A with "
+            "each mesh in B. If --mesh-dir-a is omitted in an interactive "
+            "terminal, the program prompts for it."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        # Explicitly keep the standard -h/--help action enabled.
+        add_help=True,
+    )
+    parser.add_argument(
+        "--mesh-dir-a",
+        metavar="DIR",
+        help="Directory containing the first set of numeric-body-ID OBJ meshes.",
+    )
+    parser.add_argument(
+        "--mesh-dir-b",
+        metavar="DIR",
+        help="Optional second mesh directory; when omitted, unique pairs in A are compared.",
+    )
+    parser.add_argument(
+        "--thresholds-nm",
+        type=float,
+        nargs="+",
+        default=None,
+        metavar="NM",
+        help="One or more contact thresholds in nm (default: 25 50 75 100).",
+    )
+    parser.add_argument(
+        "--voxel-sizes-nm",
+        type=float,
+        nargs="+",
+        default=None,
+        metavar="NM",
+        help="One or more voxel sizes in nm (default: 100 200 300 400).",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=8,
+        help="Maximum number of worker threads (default: 8).",
+    )
+    parser.add_argument(
+        "--nm-per-native-unit",
+        type=float,
+        default=8.0,
+        help="Coordinate scale in nm per native mesh unit (default: 8).",
+    )
+    parser.add_argument(
+        "--output-dir",
+        metavar="DIR",
+        help="Output root (default: a named directory under mesh-dir-a's sibling exports directory).",
+    )
+    return parser
+
+def parse_runner_config(
+    argv: Sequence[str] | None = None,
+    *,
+    input_fn: Callable[[str], str] | None = None,
+    interactive: bool | None = None,
+) -> tuple[DataConfig, DataConfig | None, RunConfig]:
+    """Parse runner options, prompting for the required mesh directory if needed.
+
+    Optional run settings use established defaults. When input is unavailable,
+    a missing required mesh path is reported through argparse's usage error.
+
+    Args:
+        argv: Optional command-line argument sequence; defaults to ``sys.argv``.
+        input_fn: Optional prompt function, useful for embedding and tests.
+        interactive: Override automatic TTY detection for prompting.
+
+    Returns:
+        The first data config, optional second data config, and run config.
+    """
+    parser = build_runner_argument_parser()
+    arguments = parser.parse_args(argv)
+
+    # Prompt for missing required input only when stdin is interactive or a test callback was supplied.
+    can_prompt = input_fn is not None or sys.stdin.isatty()
+    if interactive is not None:
+        can_prompt = interactive
+    prompt = input_fn if input_fn is not None else input
+
+    mesh_dir_a = arguments.mesh_dir_a
+    if mesh_dir_a is None:
+        # Prompt only for the required first path; non-interactive callers get usage help.
+        if not can_prompt:
+            parser.error("provide --mesh-dir-a or run interactively to be prompted")
+        mesh_dir_a = prompt("Path to mesh directory A: ").strip()
+        if not mesh_dir_a:
+            parser.error("mesh directory A must not be empty")
+
+    data_config_a = DataConfig(
+        mesh_dir=mesh_dir_a,
+        nm_per_native_unit=arguments.nm_per_native_unit,
+    )
+    data_config_b = (
+        DataConfig(
+            mesh_dir=arguments.mesh_dir_b,
+            nm_per_native_unit=arguments.nm_per_native_unit,
+        )
+        if arguments.mesh_dir_b is not None
+        else None
+    )
+
+    # Keep established sweep defaults when the corresponding CLI options are omitted.
+    thresholds_nm = arguments.thresholds_nm or (25.0, 50.0, 75.0, 100.0)
+    voxel_sizes_nm = arguments.voxel_sizes_nm or (100.0, 200.0, 300.0, 400.0)
+    if arguments.output_dir is None:
+        # Separate default roots by mesh-set names; runner adds a unique run folder below.
+        output_name = data_config_a.mesh_dir.name
+        if data_config_b is not None:
+            output_name += data_config_b.mesh_dir.name
+        output_dir = data_config_a.mesh_dir.parent / "exports" / output_name
+    else:
+        output_dir = arguments.output_dir
+
+    run_config = RunConfig(
+        thresholds_nm=thresholds_nm,
+        voxel_size_nm=voxel_sizes_nm,
+        workers=arguments.workers,
+        output_dir=output_dir,
+    )
+    return data_config_a, data_config_b, run_config
 
 def load_dataset(
     path: str | Path,
@@ -151,14 +298,47 @@ def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
         raise ValueError(f"No vertices found in OBJ file: {path}")
     return np.asarray(vertices, dtype=float)
 
-def get_all_mesh_paths(mesh_dir: Path) -> dict[int, str]:
-    # Use rglob so nested {neuron_type}/{body_id}.obj directories are also found
+def get_all_mesh_paths(mesh_dir: str | Path | None) -> dict[int, str]:
+    """Discover OBJ meshes with numeric body IDs beneath a directory.
+
+    Nested directories are searched recursively. Passing ``None`` represents
+    an omitted optional mesh set and returns an empty mapping.
+
+    Args:
+        mesh_dir: Directory containing ``<body_id>.obj`` files, optionally
+            nested beneath type-specific subdirectories.
+
+    Returns:
+        A mapping from numeric body IDs to resolved OBJ paths. An omitted
+        directory returns an empty mapping.
+
+    Raises:
+        FileNotFoundError: If the provided directory does not exist.
+        NotADirectoryError: If the provided path is not a directory.
+        ValueError: If no OBJ files with numeric stems are found.
+    """
+    if mesh_dir is None:
+        # A missing second mesh directory represents self-comparison, not an error.
+        return {}
+
+    # Normalize paths once so tilde expansion and returned absolute paths agree.
+    directory = Path(mesh_dir).expanduser().resolve()
+    if not directory.exists():
+        raise FileNotFoundError(f"Mesh directory not found: {directory}")
+    if not directory.is_dir():
+        raise NotADirectoryError(f"Mesh path is not a directory: {directory}")
+
+    # Use rglob so nested {neuron_type}/{body_id}.obj directories are also found.
     mesh_paths = {
         int(f.stem): str(f.resolve())
-        for f in mesh_dir.rglob("*.obj")
+        for f in directory.rglob("*.obj")
         if f.stem.isdigit()
     }
+    if not mesh_paths:
+        # An empty directory is usually a mistaken input and cannot produce pairs.
+        raise ValueError(f"No OBJ meshes with numeric body IDs found in {directory}")
     return mesh_paths
+
 def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
     """Read vertex coordinates and triangulated faces from a Wavefront OBJ file.
 

@@ -1,8 +1,10 @@
 import csv
+import os
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import quote
 import logging
 
 import numpy as np
@@ -443,8 +445,84 @@ def export_voxel_counts(
 
 def comparison_report(
     export_dir: Path,
-    all_contact_records: list[dict]
-) -> None:
+    all_contact_records: list[dict],
+    *,
+    include_empty: bool = False,
+    thresholds_nm: Sequence[float] = (),
+    voxel_sizes_nm: Sequence[float] = (),
+) -> list[Path]:
+    """Export contact-pair records and descriptive statistics as CSV files.
+
+    Empty results produce no files by default, preserving the existing
+    behavior. Set ``include_empty`` to also write zero-contact summary rows
+    and an empty contact-pair CSV for the supplied sweep settings.
+    """
+    export_dir = Path(export_dir)
+    if not all_contact_records:
+        if not include_empty:
+            print("\nNo contact pairs detected across the evaluated thresholds.")
+            return []
+
+        column_order = [
+            "threshold_nm",
+            "voxel_size_nm",
+            "contacting_pairs",
+            "total_max_area_nm2_sum",
+            "mean_max_area_nm2",
+            "std_max_area_nm2",
+            "median_max_area_nm2",
+            "iqr_max_area_nm2",
+            "min_max_area_nm2",
+            "q25_max_area_nm2",
+            "q75_max_area_nm2",
+            "max_max_area_nm2",
+            "total_score_sum",
+            "mean_score",
+            "std_score",
+            "median_score",
+            "iqr_score",
+            "min_score",
+            "q25_score",
+            "q75_score",
+            "max_score",
+        ]
+        summary_rows = []
+        for threshold_nm in thresholds_nm:
+            for voxel_size_nm in voxel_sizes_nm:
+                # Keep every requested configuration visible even when no pair scored.
+                row: dict[str, Any] = {column: float("nan") for column in column_order}
+                row.update(
+                    {
+                        "threshold_nm": threshold_nm,
+                        "voxel_size_nm": voxel_size_nm,
+                        "contacting_pairs": 0,
+                        "total_max_area_nm2_sum": 0.0,
+                        "total_score_sum": 0,
+                    }
+                )
+                summary_rows.append(row)
+
+        summary_df = pd.DataFrame(summary_rows, columns=column_order)
+        pairs_df = pd.DataFrame(
+            columns=(
+                "threshold_nm",
+                "voxel_size_nm",
+                "body_id_a",
+                "body_id_b",
+                "score",
+                "max_contact_area",
+            )
+        )
+        export_dir.mkdir(parents=True, exist_ok=True)
+        summary_csv_path = _timestamped_path(export_dir / "threshold_sweep_summary.csv")
+        pairs_csv_path = _timestamped_path(export_dir / "all_contacting_pairs.csv")
+        summary_df.to_csv(summary_csv_path, index=False)
+        pairs_df.to_csv(pairs_csv_path, index=False)
+        print("\nNo contact pairs detected across the evaluated thresholds.")
+        print(f"Empty summary table exported to: {summary_csv_path}")
+        print(f"Empty contact table exported to: {pairs_csv_path}")
+        return [summary_csv_path, pairs_csv_path]
+
     if all_contact_records:
         df_pairs = pd.DataFrame(all_contact_records)
 
@@ -537,6 +615,7 @@ def comparison_report(
         summary_csv_path = _timestamped_path(export_dir / "threshold_sweep_summary.csv")
         pairs_csv_path = _timestamped_path(export_dir / "all_contacting_pairs.csv")
 
+        export_dir.mkdir(parents=True, exist_ok=True)
         summary_df.to_csv(summary_csv_path, index=False)
         df_pairs.to_csv(pairs_csv_path, index=False)
 
@@ -549,9 +628,124 @@ def comparison_report(
         print("=" * 110)
         print(f"Combined summary table exported to: {summary_csv_path}")
         print(f"Raw contact records exported to: {pairs_csv_path}")
+        return [summary_csv_path, pairs_csv_path]
 
     else:
         print("\nNo contact pairs detected across the evaluated thresholds.")
+        return []
+
+
+def write_run_document(
+    output_path: str | Path,
+    *,
+    mesh_dirs: Sequence[str | Path],
+    mesh_counts: Sequence[int],
+    thresholds_nm: Sequence[float],
+    voxel_sizes_nm: Sequence[float],
+    nm_per_native_unit: float,
+    workers: int,
+    total_pairs: int,
+    candidate_pairs_by_threshold: Mapping[float, int],
+    contact_records: int,
+    started_at: datetime,
+    finished_at: datetime,
+    artifacts: Sequence[str | Path],
+) -> Path:
+    """Write a readable Markdown report for one completed mesh-comparison run.
+
+    Artifact links are relative to the report, so the complete run directory
+    can be moved without breaking its CSV links.
+
+    Args:
+        output_path: Markdown report destination.
+        mesh_dirs: One input directory for self-comparison, or two for a cross-sweep.
+        mesh_counts: Number of numeric-ID OBJ meshes loaded from each input.
+        thresholds_nm: Distance thresholds evaluated by the run.
+        voxel_sizes_nm: Voxel sizes evaluated at each distance threshold.
+        nm_per_native_unit: Coordinate conversion scale used by the calculations.
+        workers: Maximum number of comparison worker threads.
+        total_pairs: Number of possible pairs before spatial pruning.
+        candidate_pairs_by_threshold: Number of AABB-qualified pairs per threshold.
+        contact_records: Number of contact records exported across the sweep.
+        started_at: Localized start timestamp.
+        finished_at: Localized completion timestamp.
+        artifacts: Generated files to link in the report.
+
+    Returns:
+        The path to the written Markdown file.
+
+    Raises:
+        ValueError: If the input directory counts do not match or timestamps
+            are out of order.
+        FileNotFoundError: If an artifact path does not exist as a file.
+    """
+    if len(mesh_dirs) not in (1, 2) or len(mesh_dirs) != len(mesh_counts):
+        raise ValueError("Provide one or two mesh directories and matching mesh counts")
+    if finished_at < started_at:
+        raise ValueError("finished_at must not precede started_at")
+
+    report_path = Path(output_path)
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    elapsed_seconds = (finished_at - started_at).total_seconds()
+    mode = "within one directory" if len(mesh_dirs) == 1 else "across two directories"
+
+    lines = [
+        "# Mesh comparison run",
+        "",
+        f"- **Started:** {started_at.astimezone().isoformat(timespec='seconds')}",
+        f"- **Duration:** {elapsed_seconds:.2f} seconds",
+        f"- **Comparison mode:** {mode}",
+        "",
+        "## Inputs",
+        "",
+    ]
+    for index, (mesh_dir, mesh_count) in enumerate(zip(mesh_dirs, mesh_counts), start=1):
+        lines.append(
+            f"- **Mesh directory {index}:** `{Path(mesh_dir)}` ({mesh_count:,} meshes)"
+        )
+
+    lines.extend(
+        [
+            "",
+            "## Run settings",
+            "",
+            f"- **Thresholds:** {', '.join(f'{value:g}' for value in thresholds_nm)} nm",
+            f"- **Voxel sizes:** {', '.join(f'{value:g}' for value in voxel_sizes_nm)} nm",
+            f"- **Coordinate scale:** {nm_per_native_unit:g} nm per native unit",
+            f"- **Workers:** {workers}",
+            "",
+            "## Results",
+            "",
+            f"- **Potential mesh pairs:** {total_pairs:,}",
+            f"- **Contact records:** {contact_records:,}",
+            "- **Candidate pairs queried by threshold:** "
+            + ", ".join(
+                f"{threshold:g} nm: {count:,}"
+                for threshold, count in candidate_pairs_by_threshold.items()
+            ),
+        ]
+    )
+    if contact_records == 0:
+        lines.extend(["", "No contacts were found for the configured thresholds and voxel sizes."])
+
+    lines.extend(["", "## Generated artifacts", ""])
+    if artifacts:
+        report_directory = report_path.parent.resolve()
+        for artifact in artifacts:
+            artifact_path = Path(artifact).resolve()
+            if not artifact_path.is_file():
+                raise FileNotFoundError(f"Run artifact does not exist: {artifact_path}")
+            # URL-escape spaces and special characters while retaining path separators.
+            relative_path = os.path.relpath(artifact_path, report_directory).replace(os.sep, "/")
+            lines.append(
+                f"- [{artifact_path.name}]({quote(relative_path, safe='/._-')})"
+            )
+    else:
+        lines.append("No output files were generated.")
+
+    report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return report_path
+
 
 def plot_3d_points_interactive(
 	points: np.ndarray | Mapping[str, np.ndarray],
