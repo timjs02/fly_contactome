@@ -82,6 +82,29 @@ def test_parser_reports_missing_path_without_interactive_input():
     assert error.value.code == 2
 
 
+def test_parser_help_explains_options_defaults_and_comparison_modes(capsys):
+    """Expose argparse help without requiring an input mesh directory."""
+    with pytest.raises(SystemExit) as error:
+        parse_runner_config(["--help"], interactive=False)
+
+    assert error.value.code == 0
+    help_text = " ".join(capsys.readouterr().out.split())
+    for expected in (
+        "-h, --help",
+        "--mesh-dir-a",
+        "--mesh-dir-b",
+        "--thresholds-nm",
+        "default: 25 50 75 100",
+        "--voxel-sizes-nm",
+        "--workers",
+        "--nm-per-native-unit",
+        "--output-dir",
+        "Examples:",
+        "unique pair",
+    ):
+        assert expected in help_text
+
+
 def test_main_runs_from_command_line_arguments(tmp_path, capsys):
     """Run the full entry point using only command-line arguments."""
     mesh_dir = tmp_path / "meshes"

@@ -1,22 +1,15 @@
 """Configurable local mesh-comparison runner."""
 
 from __future__ import annotations
-
 from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from itertools import combinations, product
 from pathlib import Path
 
-if __package__:
-    from . import postproc, preproc
-    from .config import DataConfig, RunConfig
-    from .my_methods import NeuronComp
-else:
-    import postproc
-    import preproc
-    from config import DataConfig, RunConfig
-    from my_methods import NeuronComp
+import postproc, preproc
+from config import DataConfig, RunConfig
+from my_methods import NeuronComp
 
 
 def _pair_batches(
