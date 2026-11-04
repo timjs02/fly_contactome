@@ -14,7 +14,10 @@ class NeuronProcessing:
         base_res: Nanometers represented by one native coordinate unit.
     """
     def __init__(self, base_res: float = 8.0) -> None:
-        self.base_res = base_res # baseline voxel resolution [nm] given by data, default 8 nm x 8 nm x 8 nm per coordinate unit
+        # Each mesh vertex position is stored in native dataset units, while the
+        # scientific thresholds and area metrics are reported in nanometres. This
+        # conversion factor keeps the comparison logic consistent across both.
+        self.base_res = base_res
 
     def get_neuprint_annotations(self, client: neu.Client, criteria: str) -> pd.DataFrame:
         """Fetch neuron annotations from a neuprint server.
@@ -145,6 +148,8 @@ class NeuronComp(NeuronProcessing):
             == Path(meshdir2).expanduser().resolve()
         )
         # A self-comparison needs only one copy of potentially large mesh data and indexes.
+        # Reusing the same loaded arrays and KD-trees keeps the run memory footprint
+        # manageable when comparing meshes against themselves.
         self.meshpaths2 = (
             self.meshpaths1
             if same_directory
@@ -201,6 +206,8 @@ class NeuronComp(NeuronProcessing):
                 ``threshold_nm`` is negative or non-finite.
             TypeError: If ``threshold_nm`` is not numeric.
         """
+        # The public-facing vertex query simply resolves the indices returned by the
+        # KD-tree-based proximity pass back to the original mesh coordinates.
         indices_a, indices_b = self.adjacent_vertex_indices(
             body_id_a,
             body_id_b,
@@ -241,6 +248,9 @@ class NeuronComp(NeuronProcessing):
             TypeError: If ``threshold_nm`` is not numeric.
         """
 
+        # This is the core geometric gate for the pipeline: each mesh is queried
+        # against the other with a nearest-neighbor threshold to find vertices that
+        # are close enough to count as a contact candidate.
         vertices_a = self.mesh_verts1[body_id_a]
         vertices_b = self.mesh_verts2[body_id_b]
 
@@ -315,6 +325,10 @@ class NeuronComp(NeuronProcessing):
         if not np.isfinite(resolution) or resolution <= 0:
             raise ValueError("resolution must be finite and strictly positive")
 
+        # The voxel score is a geometric proxy, not a true area measurement. It
+        # bins nearby vertices into small cubes and records the minimum count in any
+        # cube shared by both meshes, which is a useful summary of how tightly the
+        # contact region is sampled.
         point_clouds = []
         for name, points in zip(
                 ("vertices_a", "vertices_b"), 
@@ -355,33 +369,18 @@ class NeuronComp(NeuronProcessing):
         total_score = sum(voxel_min_counts.values())
         return voxel_min_counts, total_score
         
-    def contact_area_adj_vert(
+    def triangle_patch_area_nm2(
         self,
-        meshes: tuple[tuple[np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]],
-        adjacent_indices: tuple[np.ndarray, np.ndarray],
+        vertices: np.ndarray,
+        faces: np.ndarray,
+        adjacent_indices: np.ndarray,
     ) -> float:
-        """Estimate adjacent triangle-patch area in square nanometers.
+        """Return the area of fully selected triangles in one mesh, in nm².
 
-        For each mesh, triangles whose three vertices are selected are summed
-        in native units; the two patch areas are averaged and scaled by
-        ``base_res**2``.
-
-        Args:
-            meshes: Two ``(vertices, faces)`` tuples, one per mesh.
-            adjacent_indices: Integer vertex-index arrays for each mesh.
-
-        Returns:
-            Mean selected triangle-patch area in square nanometers. A mesh
-            with no fully selected triangles contributes zero area.
-
-        Raises:
-            ValueError: If the input shapes, values, face indices, or scale
-                are invalid.
+        A triangle contributes only when all three of its vertex indices are
+        present in ``adjacent_indices``. To estimate a two-mesh patch, call
+        this method once per mesh and combine the returned areas as needed.
         """
-        if not isinstance(meshes, tuple) or len(meshes) != 2:
-            raise ValueError("meshes must be a pair of (vertices, faces) tuples")
-        if not isinstance(adjacent_indices, tuple) or len(adjacent_indices) != 2:
-            raise ValueError("adjacent_indices must be a pair of index arrays")
         try:
             base_res = float(self.base_res)
         except (TypeError, ValueError) as error:
@@ -389,57 +388,60 @@ class NeuronComp(NeuronProcessing):
         if not np.isfinite(base_res) or base_res <= 0:
             raise ValueError("base_res must be finite and strictly positive")
 
-        patch_areas = []
-        for mesh, indices, name in zip(
-            meshes,
-            adjacent_indices,
-            ("mesh_a", "mesh_b"),
+        # The triangle-patch area is the geometric footprint of the contact region.
+        # We only keep triangles whose three vertices all lie in the nearby subset,
+        # which isolates the mesh patch that is actually inside the thresholded
+        # contact zone rather than the entire neuron surface.
+        vertices = np.asarray(vertices)
+        faces = np.asarray(faces)
+        adjacent_indices = np.asarray(adjacent_indices)
+        if vertices.ndim != 2 or vertices.shape[1] != 3:
+            raise ValueError("vertices must have shape (n_vertices, 3)")
+        if not np.issubdtype(vertices.dtype, np.number) or np.issubdtype(
+            vertices.dtype,
+            np.complexfloating,
         ):
-            if not isinstance(mesh, tuple) or len(mesh) != 2:
-                raise ValueError(f"{name} must be a (vertices, faces) tuple")
-            vertices, faces = mesh
-            vertices = np.asarray(vertices)
-            faces = np.asarray(faces)
-            if vertices.ndim != 2 or vertices.shape[1] != 3:
-                raise ValueError(f"{name} vertices must have shape (n_vertices, 3)")
-            if not np.issubdtype(vertices.dtype, np.number) or np.issubdtype(
-                vertices.dtype,
-                np.complexfloating,
-            ):
-                raise ValueError(f"{name} vertices must be real numeric coordinates")
-            if not np.isfinite(vertices).all():
-                raise ValueError(f"{name} vertices must contain only finite coordinates")
-            if faces.ndim != 2 or faces.shape[1] != 3:
-                raise ValueError(f"{name} faces must have shape (n_faces, 3)")
-            if not np.issubdtype(faces.dtype, np.integer):
-                raise ValueError(f"{name} faces must contain integer vertex indices")
-            if faces.size and (faces.min() < 0 or faces.max() >= len(vertices)):
-                raise ValueError(f"{name} faces contain out-of-range vertex indices")
+            raise ValueError("vertices must be real numeric coordinates")
+        if not np.isfinite(vertices).all():
+            raise ValueError("vertices must contain only finite coordinates")
+        if faces.ndim != 2 or faces.shape[1] != 3:
+            raise ValueError("faces must have shape (n_faces, 3)")
+        if not np.issubdtype(faces.dtype, np.integer):
+            raise ValueError("faces must contain integer vertex indices")
+        if faces.size and (faces.min() < 0 or faces.max() >= len(vertices)):
+            raise ValueError("faces contain out-of-range vertex indices")
+        if adjacent_indices.ndim != 1 or not np.issubdtype(
+            adjacent_indices.dtype,
+            np.integer,
+        ):
+            raise ValueError("adjacent_indices must be a one-dimensional integer array")
+        if adjacent_indices.size and (
+            adjacent_indices.min() < 0 or adjacent_indices.max() >= len(vertices)
+        ):
+            raise ValueError("adjacent_indices contain out-of-range values")
 
-            indices = np.asarray(indices)
-            if indices.ndim != 1 or not np.issubdtype(indices.dtype, np.integer):
-                raise ValueError(f"{name} adjacent indices must be a one-dimensional integer array")
-            if indices.size and (indices.min() < 0 or indices.max() >= len(vertices)):
-                raise ValueError(f"{name} adjacent indices contain out-of-range values")
+        # Build a boolean mask that marks whether each mesh vertex is in the
+        # thresholded nearby set. A face contributes only if all three of its
+        # vertices are marked as adjacent, so the surface area reflects the actual
+        # contact patch rather than every face touching the neuron.
+        adjacent_mask = np.zeros(len(vertices), dtype=bool)
+        adjacent_mask[adjacent_indices] = True
+        adjacent_faces = faces[adjacent_mask[faces].all(axis=1)]
+        if adjacent_faces.size == 0:
+            return 0.0
 
-            adjacent_mask = np.zeros(len(vertices), dtype=bool)
-            adjacent_mask[indices] = True
-            adjacent_faces = faces[adjacent_mask[faces].all(axis=1)]
-            if adjacent_faces.size == 0:
-                patch_areas.append(0.0)
-                continue
-
-            triangles = vertices[adjacent_faces].astype(float, copy=False)
-            cross_products = np.cross(
-                triangles[:, 1] - triangles[:, 0],
-                triangles[:, 2] - triangles[:, 0],
-            )
-            patch_area = float(np.linalg.norm(cross_products, axis=1).sum() / 2.0)
-            if not np.isfinite(patch_area):
-                raise ValueError(f"{name} adjacent triangle area is not finite")
-            patch_areas.append(patch_area)
-
-        return float(np.mean(patch_areas) * base_res**2)
+        # Each triangle's contribution is computed from the cross product of two
+        # edge vectors; summing these magnitudes gives the total patch area in the
+        # native coordinate system before converting to nm^2.
+        triangles = vertices[adjacent_faces].astype(float, copy=False)
+        cross_products = np.cross(
+            triangles[:, 1] - triangles[:, 0],
+            triangles[:, 2] - triangles[:, 0],
+        )
+        patch_area = float(np.linalg.norm(cross_products, axis=1).sum() / 2.0)
+        if not np.isfinite(patch_area):
+            raise ValueError("Adjacent triangle area is not finite")
+        return patch_area * base_res**2
     
     def boxes_overlap(
         self, 
@@ -553,16 +555,16 @@ class NeuronComp(NeuronProcessing):
         threshold_native: float,
         voxel_size_nm: float,
     ) -> tuple[int, int, float, float]:
-        """Return the shared-voxel score and vertex-span area for one pair.
+        """Return the shared-voxel score and minimum vertex-span area for one pair.
 
         ``threshold_native`` is expressed in mesh coordinate units;
         ``voxel_size_nm`` is converted from nanometers by the existing voxel
-        counting method. The reported area is the larger of the two
-        vertex-span estimates, in square nanometers.
+        counting method. The reported area is the smaller of the two
+        vertex-span estimates, one from each neuron, in square nanometers.
 
         Returns:
             First body ID, second body ID, shared-voxel score, and estimated
-            maximum contact area in nm².
+            minimum contact area in nm².
         """
         indices_a, indices_b = self.adjacent_vertex_indices(
             body_id_a, body_id_b, threshold_native
@@ -574,6 +576,8 @@ class NeuronComp(NeuronProcessing):
             (indices_a, indices_b),
             resolution_nm=voxel_size_nm,
         )
-        max_area = max(self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b))
+        min_area = min(
+            self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b)
+        )
 
-        return (body_id_a, body_id_b, total_contact_score, max_area)
+        return (body_id_a, body_id_b, total_contact_score, min_area)
