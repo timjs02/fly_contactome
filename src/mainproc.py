@@ -91,7 +91,8 @@ class NeuronProcessing:
         return real_units / self.base_res
 
 class NeuronDetection(NeuronProcessing):
-    """
+    """ Handle detection of nearby neurons based on annotation, mesh or other criteria.
+    This class is intended to handle search at the neuropil or brain level, and is not intended for fine-grained contact detection between individual neurons.
 
     Args:
         NeuronProcessing (_type_): 
@@ -101,7 +102,6 @@ class NeuronDetection(NeuronProcessing):
         
         
         """
-
 
 class NeuronComp(NeuronProcessing):
     """Contact calculations for neuron meshes.
