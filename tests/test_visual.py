@@ -24,6 +24,7 @@ from postproc import (
     export_voxel_counts,
     plot_3d_points,
     plot_3d_points_interactive,
+    visualize_contact_surface,
     visualize_contact_results,
 )
 from mainproc import NeuronComp
@@ -335,6 +336,70 @@ def test_plot_3d_points_interactive_adds_plotly_voxel_wireframe(tmp_path):
     assert tuple(wireframe.y[3:6]) == (0.0, 2.0, None)
     assert tuple(wireframe.z[3:6]) == (4.0, 4.0, None)
     assert next(requested_path.parent.glob("contact_*.html")).is_file()
+
+
+def test_visualize_contact_surface_highlights_method_selection_and_area_labels(tmp_path):
+    vertices = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ]
+    )
+    faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int32)
+    requested_path = tmp_path / "surface.html"
+
+    figure = visualize_contact_surface(
+        vertices,
+        faces,
+        selected_face_indices=np.array([1]),
+        selected_vertex_indices=np.array([0, 2]),
+        estimated_area_nm2=0.5,
+        reference_area_nm2=0.75,
+        method_name="triangle patch",
+        output_html=requested_path,
+    )
+
+    assert [trace.name for trace in figure.data] == [
+        "Mesh",
+        "Detected faces (1)",
+        "Detected vertices (2)",
+    ]
+    assert tuple(figure.data[1].i) == (0,)
+    assert tuple(figure.data[1].j) == (2,)
+    assert tuple(figure.data[1].k) == (3,)
+    assert "triangle patch" in figure.layout.title.text
+    assert "Estimated area: 0.500 nm²" in figure.layout.title.text
+    assert "Reference area: 0.750 nm²" in figure.layout.title.text
+    output_path = next(tmp_path.glob("surface_*.html"))
+    assert "Plotly.newPlot" in output_path.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("selected_face_indices", "selected_vertex_indices"),
+    [
+        (np.array([2]), None),
+        (None, np.array([-1])),
+        (np.array([0.5]), None),
+    ],
+)
+def test_visualize_contact_surface_rejects_invalid_selections(
+    selected_face_indices,
+    selected_vertex_indices,
+):
+    vertices = np.array(
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+    )
+    faces = np.array([[0, 1, 2]], dtype=np.int32)
+
+    with pytest.raises(ValueError):
+        visualize_contact_surface(
+            vertices,
+            faces,
+            selected_face_indices=selected_face_indices,
+            selected_vertex_indices=selected_vertex_indices,
+        )
 
 
 @pytest.mark.parametrize("area_column", ("min_contact_area", "max_contact_area"))
