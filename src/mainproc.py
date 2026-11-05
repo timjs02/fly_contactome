@@ -1,12 +1,22 @@
-import scipy.spatial._kdtree
+import navis
 from pathlib import Path
 import pandas as pd
 import numpy as np
 import logging
 import navis.interfaces.neuprint as neu
 from scipy.spatial import KDTree
+from dataclass import dataclass
 
 import preproc
+
+logging.basicConfig(level=logging.INFO)
+
+@dataclass(frozen=False)
+class Neuron:
+    # Class representing one neuron
+    
+
+
 
 class NeuronProcessing:
     """Handle unit conversion and neuron annotation lookups (online and local).
@@ -105,6 +115,7 @@ class NeuronDetection(NeuronProcessing):
         
         
         """
+
 
 class NeuronComp(NeuronProcessing):
     """Contact calculations for neuron meshes.

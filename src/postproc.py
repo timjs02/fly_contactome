@@ -21,6 +21,7 @@ import plotly.graph_objects as go
 # intentionally strict about validation so that generated CSVs and figures remain
 # reproducible and easy to interpret.
 
+logging.basicConfig(level=logging.INFO)
 
 def _timestamped_path(path: str | Path) -> Path:
 	"""Insert a microsecond-resolution timestamp before a path's suffix.
