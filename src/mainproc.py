@@ -5,16 +5,18 @@ import numpy as np
 import logging
 import navis.interfaces.neuprint as neu
 from scipy.spatial import KDTree
-from dataclass import dataclass
+#from dataclass import dataclass
 
 import preproc
 
 logging.basicConfig(level=logging.INFO)
 
-@dataclass(frozen=False)
+"""@dataclass(frozen=False)
 class Neuron:
     # Class representing one neuron
     
+@dataclass(frozen=False)
+class NeuronList(navis.Neuron)"""
 
 
 
@@ -115,7 +117,6 @@ class NeuronDetection(NeuronProcessing):
         
         
         """
-
 
 class NeuronComp(NeuronProcessing):
     """Contact calculations for neuron meshes.

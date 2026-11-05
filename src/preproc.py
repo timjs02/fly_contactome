@@ -8,6 +8,7 @@ import logging
 import json
 import os
 import asyncssh
+from navis.interfaces.neuprint import Client
 
 from config import DataConfig, RunConfig, VisualizationConfig
 
@@ -18,6 +19,24 @@ logging.basicConfig(level=logging.INFO)
 # per-body data structures used by the contact-detection code. These helpers are
 # intentionally small and explicit so the scientific steps remain easy to follow.
 
+"""
+def get_unicol_labels(path: Path) -> list[str]:
+    
+"""
+
+def get_neuprint_client(dataset:str, tokenfilepath: str) -> Client:
+    """Create a Neuprint client for the hemibrain:v1.2.1 dataset.
+
+    Returns:
+        A ``NeuprintClient`` instance with the server, dataset, and token set.
+    """
+    with open(tokenfilepath, "r") as f:
+        token = f.read().strip()
+    return Client(
+        server="neuprint.janelia.org",
+        dataset=dataset,
+        token=token,
+    )
 
 def build_runner_argument_parser() -> argparse.ArgumentParser:
     """Create the argument parser for local mesh comparison and visualization.
