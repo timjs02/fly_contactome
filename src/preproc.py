@@ -1,5 +1,8 @@
 import argparse
+from collections.abc import Mapping
+from numbers import Integral, Real
 from scipy.spatial import KDTree
+import navis
 import pandas as pd
 import numpy as np
 from typing import Optional, List, Sequence, Union
@@ -487,6 +490,97 @@ def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
         np.asarray(vertices, dtype=float),
         np.asarray(faces, dtype=np.int32).reshape((-1, 3)),
     )
+
+def _validate_mesh_scale(nm_per_native_unit: float) -> float:
+    """Validate the isotropic coordinate scale used by the mesh bridge."""
+    if isinstance(nm_per_native_unit, bool) or not isinstance(nm_per_native_unit, Real):
+        raise TypeError("nm_per_native_unit must be a real number")
+    scale = float(nm_per_native_unit)
+    if not np.isfinite(scale) or scale <= 0:
+        raise ValueError("nm_per_native_unit must be finite and positive")
+    return scale
+
+
+def _validate_mesh_neuron(
+    mesh: navis.MeshNeuron, body_id: int, nm_per_native_unit: float
+) -> None:
+    """Check geometry and metadata without processing or changing index order."""
+    if isinstance(body_id, bool) or not isinstance(body_id, Integral):
+        raise TypeError("Mesh registry keys must be integer body IDs")
+    if not isinstance(mesh, navis.MeshNeuron):
+        raise TypeError(f"Body {body_id} must be a navis.MeshNeuron")
+    if (
+        isinstance(mesh.id, bool)
+        or not isinstance(mesh.id, Integral)
+        or mesh.id != body_id
+    ):
+        raise ValueError(f"Mesh ID must match integer registry key {body_id}")
+    vertices, faces = mesh.vertices, mesh.faces
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or not len(vertices):
+        raise ValueError(f"Body {body_id} must have nonempty (n, 3) vertices")
+    if not np.isfinite(vertices).all():
+        raise ValueError(f"Body {body_id} has non-finite vertices")
+    if faces.ndim != 2 or faces.shape[1] != 3:
+        raise ValueError(f"Body {body_id} must have (m, 3) triangular faces")
+    if not np.issubdtype(faces.dtype, np.integer):
+        raise ValueError(f"Body {body_id} must have integer face indices")
+    if faces.size and (faces.min() < 0 or faces.max() >= len(vertices)):
+        raise ValueError(f"Body {body_id} has out-of-range face indices")
+    try:
+        units_nm = np.asarray(mesh.units_xyz.to("nm").magnitude, dtype=float)
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise ValueError(f"Body {body_id} must declare physical length units") from exc
+    if not np.allclose(units_nm, nm_per_native_unit, rtol=1e-12, atol=0):
+        raise ValueError(
+            f"Body {body_id} units must match isotropic {nm_per_native_unit:g} nm; "
+            "convert coordinates explicitly before preparing the comparison"
+        )
+
+
+def load_mesh_neuron(
+    obj_path: str | Path,
+    body_id: int,
+    nm_per_native_unit: float = 8.0,
+) -> navis.MeshNeuron:
+    """Wrap the existing OBJ parser in a vertex-order-preserving MeshNeuron.
+
+    Coordinates are float32, matching ``preload_meshes``. Units are metadata,
+    not a coordinate conversion. Duplicate and unused vertices and the existing
+    polygon triangulation are preserved; no mesh processing is performed.
+    Invalid geometry, non-integer IDs and non-positive scales raise errors.
+    """
+    scale = _validate_mesh_scale(nm_per_native_unit)
+    if isinstance(body_id, bool) or not isinstance(body_id, Integral):
+        raise TypeError("body_id must be an integer")
+    vertices, faces = load_obj_mesh(obj_path)
+    mesh = navis.MeshNeuron(
+        (vertices.astype(np.float32), faces),
+        id=int(body_id),
+        name=str(body_id),
+        units=f"{scale} nm",
+        process=False,
+    )
+    _validate_mesh_neuron(mesh, body_id, scale)
+    return mesh
+
+
+def preload_mesh_neurons(
+    mesh_paths: Mapping[int, str | Path],
+    nm_per_native_unit: float = 8.0,
+) -> dict[int, navis.MeshNeuron]:
+    """Load a nonempty body-ID registry with faces for opt-in navis analysis.
+
+    Unlike the legacy vertex-only preloader, this retains faces for every body.
+    File and geometry errors propagate; a missing cohort is not silently valid.
+    """
+    scale = _validate_mesh_scale(nm_per_native_unit)
+    if not mesh_paths:
+        raise ValueError("MeshNeuron loading requires a nonempty mesh mapping")
+    return {
+        int(body_id): load_mesh_neuron(path, body_id, scale)
+        for body_id, path in mesh_paths.items()
+    }
+
 
 def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
     """Load every mesh's vertices into memory.
