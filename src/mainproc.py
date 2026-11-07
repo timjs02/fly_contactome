@@ -1,8 +1,10 @@
 import scipy.spatial._kdtree
+from collections.abc import Mapping
 from pathlib import Path
 import pandas as pd
 import numpy as np
 import logging
+import navis
 import navis.interfaces.neuprint as neu
 from scipy.spatial import KDTree
 
@@ -140,6 +142,10 @@ class NeuronComp(NeuronProcessing):
             ValueError: If a provided directory has no numeric-ID OBJ meshes.
         """
         self.base_res = base_res
+        # Only the opt-in from_neurons bridge holds full morphology objects.
+        # The directory-based CLI retains its existing vertex-only memory cost.
+        self.neurons1: dict[int, navis.MeshNeuron] | None = None
+        self.neurons2: dict[int, navis.MeshNeuron] | None = None
         self.meshpaths1 = preproc.get_all_mesh_paths(meshdir1)
         same_directory = (
             meshdir1 is not None
@@ -174,6 +180,71 @@ class NeuronComp(NeuronProcessing):
             if same_directory
             else preproc.preload_meshtrees(self.mesh_verts2)
         )
+
+    @classmethod
+    def from_neurons(
+        cls,
+        neurons1: Mapping[int, navis.MeshNeuron],
+        neurons2: Mapping[int, navis.MeshNeuron] | None = None,
+        *,
+        base_res: float = 8.0,
+    ) -> "NeuronComp":
+        """Prepare the existing contact engine from in-memory navis meshes.
+
+        Registry keys and neuron IDs must be matching integers. Every mesh must
+        declare the same isotropic scale as ``base_res``; no coordinates, faces
+        or dtypes are converted here. For a NeuronList use ``{n.id: n for n in
+        neurons}`` after checking that IDs are unique.
+
+        Mesh objects/arrays are borrowed, not copied. Treat their geometry and
+        units as read-only while this comparison is in use. After transforming,
+        processing or rescaling geometry, discard old contact indices and build
+        a new comparison with this factory; external caches cannot auto-update.
+        The mappings themselves are shallow snapshots.
+
+        Omitting ``neurons2`` or supplying the same mapping shares both sides'
+        objects, vertices, bounds and trees. Both cohorts must be nonempty.
+        Mesh paths are empty for this in-memory API; the directory constructor
+        and runner CLI remain unchanged. Bounds use vertices only, not attached
+        connectors. Scientific methods and threshold semantics are unchanged.
+        """
+        scale = preproc._validate_mesh_scale(base_res)
+        if not isinstance(neurons1, Mapping) or (
+            neurons2 is not None and not isinstance(neurons2, Mapping)
+        ):
+            raise TypeError("neurons1 and neurons2 must be body-ID mappings")
+        same_set = neurons2 is None or neurons2 is neurons1
+        first = dict(neurons1)
+        second = first if neurons2 is None or same_set else dict(neurons2)
+        for registry in (first,) if same_set else (first, second):
+            if not registry:
+                raise ValueError("MeshNeuron comparisons require nonempty cohorts")
+            for body_id, mesh in registry.items():
+                preproc._validate_mesh_neuron(mesh, body_id, scale)
+
+        comparison = cls(base_res=scale)
+        comparison.neurons1, comparison.neurons2 = first, second
+        comparison.mesh_verts1 = {bid: mesh.vertices for bid, mesh in first.items()}
+        comparison.mesh_verts2 = (
+            comparison.mesh_verts1
+            if same_set
+            else {bid: mesh.vertices for bid, mesh in second.items()}
+        )
+        comparison.meshbounds1 = preproc.preload_meshbounds(comparison.mesh_verts1)
+        comparison.meshbounds2 = (
+            comparison.meshbounds1
+            if same_set
+            else preproc.preload_meshbounds(comparison.mesh_verts2)
+        )
+        comparison.meshtrees1 = preproc.preload_meshtrees(comparison.mesh_verts1)
+        comparison.meshtrees2 = (
+            comparison.meshtrees1
+            if same_set
+            else preproc.preload_meshtrees(comparison.mesh_verts2)
+        )
+        if same_set:
+            comparison.meshpaths2 = comparison.meshpaths1
+        return comparison
 
     def adjacent_vertices(
         self,
