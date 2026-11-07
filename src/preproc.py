@@ -1,13 +1,15 @@
 import argparse
-from scipy.spatial import KDTree
-import pandas as pd
-import numpy as np
-from typing import Optional, List, Sequence, Union
-from pathlib import Path
-import logging
 import json
+import logging
 import os
+from collections.abc import Sequence
+from pathlib import Path
+
 import asyncssh
+import numpy as np
+import pandas as pd
+from navis.interfaces.neuprint import Client
+from scipy.spatial import KDTree
 
 from config import DataConfig, RunConfig, VisualizationConfig
 
@@ -372,7 +374,7 @@ def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
         raise FileNotFoundError(f"Mesh file not found: {path}")
 
     # Read only OBJ vertex records; other records and comments are irrelevant.
-    vertices: List[List[float]] = []
+    vertices: list[list[float]] = []
     with path.open("r", encoding="utf-8") as handle:
         for line in handle:
             stripped = line.strip()

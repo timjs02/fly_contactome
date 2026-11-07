@@ -1,20 +1,19 @@
 import csv
+import logging
 import os
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote
-import logging
 
-import numpy as np
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
+import plotly.graph_objects as go
 from matplotlib.figure import Figure
 from mpl_toolkits.mplot3d.art3d import Line3DCollection
 from mpl_toolkits.mplot3d.axes3d import Axes3D
-import plotly.graph_objects as go
-
 
 # The post-processing layer turns raw per-pair geometry into human-readable
 # reports, summary tables, and visualizations. The helper functions here are
