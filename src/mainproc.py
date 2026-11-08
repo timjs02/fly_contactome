@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from pathlib import Path
 import pandas as pd
 import numpy as np
+from numpy import ndarray
 import logging
 import navis
 import navis.interfaces.neuprint as neu
@@ -245,47 +246,23 @@ class NeuronComp(NeuronProcessing):
         if same_set:
             comparison.meshpaths2 = comparison.meshpaths1
         return comparison
-
-    def adjacent_vertices(
+    
+    # get vertices of a neuron after passing its body id and indices in class-owned meshvertices dicts
+    # if no indices, then get all verts
+    def get_vertices(
         self,
-        body_id_a: int,
-        body_id_b: int,
-        threshold_nm: float, 
+        body_id,
+        indices: ndarray | None = None,
         *args, **kwargs
-        ) -> tuple[np.ndarray, np.ndarray]:
-        """Return vertices in each mesh that are near any vertex in the other.
-
-        A vertex is included when its nearest vertex in the other array is
-        strictly closer than ``threshold_nm``. This method delegates the
-        search to :meth:`adjacent_vertex_indices` and only selects coordinates.
-
-        Args:
-            vertices_a: First mesh's vertex coordinates, shaped ``(n, 3)``.
-            vertices_b: Second mesh's vertex coordinates, shaped ``(m, 3)``.
-            threshold_nm: Exclusive maximum distance, in nm. Must be finite and
-                non-negative.
-
-        Returns:
-            A pair ``(near_a, near_b)``. ``near_a`` contains vertices from
-            ``vertices_a`` near at least one vertex in ``vertices_b``;
-            ``near_b`` contains the reciprocal matches. Each result has shape
-            ``(number_of_matches, 3)`` and preserves the input coordinate
-            values and order. No matches yields arrays shaped ``(0, 3)``.
-
-        Raises:
-            ValueError: If an input is not a finite ``(n, 3)`` array, or if
-                ``threshold_nm`` is negative or non-finite.
-            TypeError: If ``threshold_nm`` is not numeric.
-        """
-        # The public-facing vertex query simply resolves the indices returned by the
-        # KD-tree-based proximity pass back to the original mesh coordinates.
-        indices_a, indices_b = self.adjacent_vertex_indices(
-            body_id_a,
-            body_id_b,
-            threshold_nm
-        )
-        return self.mesh_verts1[body_id_a][indices_a], self.mesh_verts2[body_id_b][indices_b]
+        ) -> ndarray:
         
+        if (body_id not in self.mesh_verts1) and (body_id not in self.mesh_verts2): raise ValueError("bodyid in neither class-owned mesh dict")
+        if body_id in self.mesh_verts1.keys():
+            return self.mesh_verts1[body_id][indices] if indices else self.mesh_verts1[body_id]
+        elif body_id in self.mesh_verts2.keys():
+            return self.mesh_verts2[body_id][indices] if indices else self.mesh_verts2[body_id]
+        
+    @classmethod    
     def adjacent_vertex_indices(
         self,
         body_id_a: int,
@@ -514,6 +491,7 @@ class NeuronComp(NeuronProcessing):
             raise ValueError("Adjacent triangle area is not finite")
         return patch_area * base_res**2
     
+    @classmethod
     def boxes_overlap(
         self, 
         body_id_a: int,
@@ -619,6 +597,7 @@ class NeuronComp(NeuronProcessing):
 
         return areas_nm2[0], areas_nm2[1]
 
+    @classmethod
     def compare_pair_in_memory(
         self,
         body_id_a: int,

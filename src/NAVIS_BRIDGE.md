@@ -21,7 +21,7 @@ b = preload_mesh_neurons(get_all_mesh_paths(Path("data/meshes/L3_meshes")), 8.0)
 comp = NeuronComp.from_neurons(a, b, base_res=8.0)
 
 threshold_native = comp.get_native_units(50.0)
-result = comp.compare_pair_in_memory(61997, 117461, threshold_native, 200.0)
+result = comp.compare_pair_in_memory(16333, 100049, threshold_native, 200.0) # comp of dm4 neuron with bid 16333 to l3 neuron with bid 100049
 indices_a, indices_b = comp.adjacent_vertex_indices(
     61997, 117461, threshold_native
 )
