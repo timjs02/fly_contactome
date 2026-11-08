@@ -42,10 +42,10 @@ def test_loader_preserves_index_space_and_analysis_dtype(mesh_dirs):
     paths = get_all_mesh_paths(mesh_dirs[0])
     mesh = load_mesh_neuron(paths[1], 1)
     vertices, faces = load_obj_mesh(paths[1])
-    np.testing.assert_array_equal(mesh.vertices, vertices.astype(np.float32))
+    np.testing.assert_array_equal(mesh.vertices, vertices.astype(np.float64))
     np.testing.assert_array_equal(mesh.faces, faces)
     np.testing.assert_array_equal(mesh.vertices, preload_meshes(paths)[1])
-    assert mesh.vertices.dtype == np.float32
+    assert mesh.vertices.dtype == np.float64
     assert len(mesh.vertices) == 5
     assert mesh.id == 1 and mesh.name == "1"
     np.testing.assert_array_equal(mesh.units_xyz.to("nm").magnitude, [8, 8, 8])

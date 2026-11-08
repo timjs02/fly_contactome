@@ -29,7 +29,7 @@ indices_a, indices_b = comp.adjacent_vertex_indices(
 
 Body IDs must exist in your chosen cohorts. The loader wraps `load_obj_mesh` using
 `MeshNeuron(..., process=False)`, retains duplicate and unused vertices and the
-parser's triangulation, and uses the same float32 coordinates as the legacy
+parser's triangulation, and uses the same float64 coordinates as the legacy
 preloader. It sets unit metadata without rescaling coordinates.
 
 ## Custom functions and existing navis objects

@@ -1,28 +1,31 @@
-import scipy.spatial._kdtree
+import logging
 from collections.abc import Mapping
 from pathlib import Path
-import pandas as pd
-import numpy as np
-from numpy import ndarray
-import logging
+
 import navis
 import navis.interfaces.neuprint as neu
-from scipy.spatial import KDTree
+import numpy as np
+import pandas as pd
+from numpy import ndarray
 
 import preproc
+
 
 class NeuronProcessing:
     """Handle unit conversion and neuron annotation lookups (online and local).
     Args:
         base_res: Nanometers represented by one native coordinate unit.
     """
+
     def __init__(self, base_res: float = 8.0) -> None:
         # Each mesh vertex position is stored in native dataset units, while the
         # scientific thresholds and area metrics are reported in nanometres. This
         # conversion factor keeps the comparison logic consistent across both.
         self.base_res = base_res
 
-    def get_neuprint_annotations(self, client: neu.Client, criteria: str) -> pd.DataFrame:
+    def get_neuprint_annotations(
+        self, client: neu.Client, criteria: str
+    ) -> pd.DataFrame:
         """Fetch neuron annotations from a neuprint server.
 
         The second value returned by ``neu.fetch_neurons`` (assigned to
@@ -47,7 +50,7 @@ class NeuronProcessing:
         except Exception as e:
             logging.error(f"Error fetching neuron annotations: {e}")
             return pd.DataFrame()
-    
+
     def get_neurontype_bybodyid(self, bodyId: int, dataset: pd.DataFrame) -> str:
         """Look up a neuron type in an annotations table.
 
@@ -65,7 +68,9 @@ class NeuronProcessing:
         else:
             return row["type"].iloc[0]
 
-    def get_neurons_bytype(self, neuron_type: str, dataset: pd.DataFrame) -> pd.DataFrame:
+    def get_neurons_bytype(
+        self, neuron_type: str, dataset: pd.DataFrame
+    ) -> pd.DataFrame:
         """Select annotations with an exact neuron-type match.
 
         Args:
@@ -76,7 +81,7 @@ class NeuronProcessing:
             The matching rows, or an empty DataFrame if an exception occurs.
         """
         try:
-            neurons = dataset[dataset['type'] == neuron_type]
+            neurons = dataset[dataset["type"] == neuron_type]
             return neurons
         except Exception as e:
             logging.error(f"Error fetching local neuron annotations: {e}")
@@ -96,18 +101,18 @@ class NeuronProcessing:
         """
         return real_units / self.base_res
 
+
 class NeuronDetection(NeuronProcessing):
-    """ Handle detection of nearby neurons based on annotation, mesh or other criteria.
+    """Handle detection of nearby neurons based on annotation, mesh or other criteria.
     This class is intended to handle search at the neuropil or brain level, and is not intended for fine-grained contact detection between individual neurons.
 
     Args:
-        NeuronProcessing (_type_): 
+        NeuronProcessing (_type_):
     """
+
     def find_nearby_neurons(self, bodyId: int, threshold_nm: float):
-        """Find neurons near a given neuron.
-        
-        
-        """
+        """Find neurons near a given neuron."""
+
 
 class NeuronComp(NeuronProcessing):
     """Contact calculations for neuron meshes.
@@ -119,11 +124,12 @@ class NeuronComp(NeuronProcessing):
         base_res: Nanometers represented by one native coordinate unit.
             Defaults to 8.0 nm, matching the usual 8 nm isotropic voxel size.
         meshdir1, meshdir2: path to meshes to compare against
-    
+
     Init:
         meshbounds1, meshbounds2: dictionaries with body id key to tuple(minimum of vertices along axis 0, maximum of vertices along axis 0)
         meshtrees1, meshtrees2: dictionaries with body id key to a spatial KDTree object
     """
+
     def __init__(
         self,
         meshdir1: Path | None = None,
@@ -158,9 +164,7 @@ class NeuronComp(NeuronProcessing):
         # Reusing the same loaded arrays and KD-trees keeps the run memory footprint
         # manageable when comparing meshes against themselves.
         self.meshpaths2 = (
-            self.meshpaths1
-            if same_directory
-            else preproc.get_all_mesh_paths(meshdir2)
+            self.meshpaths1 if same_directory else preproc.get_all_mesh_paths(meshdir2)
         )
 
         self.mesh_verts1 = preproc.preload_meshes(self.meshpaths1)
@@ -216,7 +220,7 @@ class NeuronComp(NeuronProcessing):
             raise TypeError("neurons1 and neurons2 must be body-ID mappings")
         same_set = neurons2 is None or neurons2 is neurons1
         first = dict(neurons1)
-        second = first if neurons2 is None or same_set else dict(neurons2)
+        second = first if same_set else dict(neurons2)
         for registry in (first,) if same_set else (first, second):
             if not registry:
                 raise ValueError("MeshNeuron comparisons require nonempty cohorts")
@@ -246,29 +250,38 @@ class NeuronComp(NeuronProcessing):
         if same_set:
             comparison.meshpaths2 = comparison.meshpaths1
         return comparison
-    
-    # get vertices of a neuron after passing its body id and indices in class-owned meshvertices dicts
-    # if no indices, then get all verts
+
     def get_vertices(
-        self,
-        body_id,
-        indices: ndarray | None = None,
-        *args, **kwargs
-        ) -> ndarray:
-        
-        if (body_id not in self.mesh_verts1) and (body_id not in self.mesh_verts2): raise ValueError("bodyid in neither class-owned mesh dict")
+        self, body_id: int, indices: ndarray | None = None, *args, **kwargs
+    ) -> ndarray:
+        """Get vertices of a neuron after passing its body id and indices in class-owned meshvertices dicts, if no indices, then get all verts.
+
+            Args:
+                body_id (int): body id of neuron
+                indices (ndarray | None, optional): indices of neuron vertices to return. Defaults to None.
+
+            Raises:
+                ValueError: bodyid in neither class-owned mesh dict 
+
+            Returns:
+                ndarray: vertices matching the indices or all vertices of neuron with bodyid
+        """
         if body_id in self.mesh_verts1.keys():
-            return self.mesh_verts1[body_id][indices] if indices else self.mesh_verts1[body_id]
+            return (
+                self.mesh_verts1[body_id][indices]
+                if indices
+                else self.mesh_verts1[body_id]
+            )
         elif body_id in self.mesh_verts2.keys():
-            return self.mesh_verts2[body_id][indices] if indices else self.mesh_verts2[body_id]
-        
-    @classmethod    
+            return (
+                self.mesh_verts2[body_id][indices]
+                if indices
+                else self.mesh_verts2[body_id]
+            )
+        raise ValueError("bodyid in neither class-owned mesh dict")
+
     def adjacent_vertex_indices(
-        self,
-        body_id_a: int,
-        body_id_b: int,
-        threshold_native: float,
-        *args, **kwargs
+        self, body_id_a: int, body_id_b: int, threshold_native: float, *args, **kwargs
     ) -> tuple[np.ndarray, np.ndarray]:
         """Find vertex indices near a vertex in the opposing mesh.
 
@@ -315,27 +328,32 @@ class NeuronComp(NeuronProcessing):
         if len(vertices_a) == 0 or len(vertices_b) == 0:
             return np.empty(0, dtype=np.intp), np.empty(0, dtype=np.intp)
 
-        
         # Build one spatial index per mesh; each query below searches only the other mesh.
         tree_a = self.meshtrees1[body_id_a]
         tree_b = self.meshtrees2[body_id_b]
 
         # For each A vertex, find its nearest B vertex; the distance bound avoids
         # searching for matches beyond the cutoff (those distances are returned as inf).
-        distance_a, _ = tree_b.query(vertices_a, k=1, distance_upper_bound=threshold_native)
+        distance_a, _ = tree_b.query(
+            vertices_a, k=1, distance_upper_bound=threshold_native
+        )
 
         # Repeat in the opposite direction so qualifying vertices from both meshes are kept.
-        distance_b, _ = tree_a.query(vertices_b, k=1, distance_upper_bound=threshold_native)
+        distance_b, _ = tree_a.query(
+            vertices_b, k=1, distance_upper_bound=threshold_native
+        )
 
         # A finite nearest-neighbor distance means that vertex found a match within threshold.
-        return np.flatnonzero(np.isfinite(distance_a)), np.flatnonzero(np.isfinite(distance_b))
+        return np.flatnonzero(np.isfinite(distance_a)), np.flatnonzero(
+            np.isfinite(distance_b)
+        )
 
     def count_contact_vertices_by_voxel(
         self,
         body_id_a: int,
         body_id_b: int,
         adj_verts_idx: tuple[np.ndarray, np.ndarray],
-        resolution_nm: float
+        resolution_nm: float,
     ) -> tuple[dict[tuple[int, int, int], int], int]:
         """Count shared-voxel vertex support as a contact proxy.
 
@@ -364,12 +382,16 @@ class NeuronComp(NeuronProcessing):
                 or if ``resolution_nm`` is not finite and strictly positive.
             TypeError: If ``resolution_nm`` is not numeric.
         """
-        resolution = self.get_native_units(resolution_nm)  # Convert resolution (nm) to native units
-        
+        resolution = self.get_native_units(
+            resolution_nm
+        )  # Convert resolution (nm) to native units
+
         try:
             resolution = float(resolution)
         except (TypeError, ValueError) as error:
-            raise ValueError("resolution must be finite and strictly positive") from error
+            raise ValueError(
+                "resolution must be finite and strictly positive"
+            ) from error
         if not np.isfinite(resolution) or resolution <= 0:
             raise ValueError("resolution must be finite and strictly positive")
 
@@ -379,9 +401,12 @@ class NeuronComp(NeuronProcessing):
         # contact region is sampled.
         point_clouds = []
         for name, points in zip(
-                ("vertices_a", "vertices_b"), 
-                (self.mesh_verts1[body_id_a][adj_verts_idx[0]], 
-                self.mesh_verts2[body_id_b][adj_verts_idx[1]])):
+            ("vertices_a", "vertices_b"),
+            (
+                self.mesh_verts1[body_id_a][adj_verts_idx[0]],
+                self.mesh_verts2[body_id_b][adj_verts_idx[1]],
+            ),
+        ):
             try:
                 array = np.asarray(points, dtype=float)
             except (TypeError, ValueError) as error:
@@ -401,22 +426,25 @@ class NeuronComp(NeuronProcessing):
                 return_counts=True,
             )
             voxel_counts.append(
-                {tuple(index): int(count) for index, count in zip(voxel_indices, counts)}
+                {
+                    tuple(index): int(count)
+                    for index, count in zip(voxel_indices, counts)
+                }
             )
 
         counts_a, counts_b = voxel_counts
-        
+
         # The arrays contain independently nearby vertices, not paired matches.
         voxel_min_counts = {
             voxel_idx: min(count, counts_b[voxel_idx])
             for voxel_idx, count in counts_a.items()
             if voxel_idx in counts_b
         }
-        
+
         # The total score is the sum of all minimum counts across all voxels.
         total_score = sum(voxel_min_counts.values())
         return voxel_min_counts, total_score
-        
+
     def triangle_patch_area_nm2(
         self,
         vertices: np.ndarray,
@@ -490,13 +518,8 @@ class NeuronComp(NeuronProcessing):
         if not np.isfinite(patch_area):
             raise ValueError("Adjacent triangle area is not finite")
         return patch_area * base_res**2
-    
-    @classmethod
-    def boxes_overlap(
-        self, 
-        body_id_a: int,
-        body_id_b: int,
-        margin: float) -> bool:
+
+    def boxes_overlap(self, body_id_a: int, body_id_b: int, margin: float) -> bool:
         """Check if two AABBs are within margin distance along all 3 axes."""
         min_a, max_a = self.meshbounds1[body_id_a]
         min_b, max_b = self.meshbounds2[body_id_b]
@@ -507,7 +530,7 @@ class NeuronComp(NeuronProcessing):
         if (min_a[2] - margin > max_b[2]) or (min_b[2] - margin > max_a[2]):
             return False
         return True
-    
+
     def vertex_span_surface_area(
         self,
         body_id_a: int,
@@ -550,13 +573,25 @@ class NeuronComp(NeuronProcessing):
 
         areas_nm2: list[float] = []
         specs = (
-            ("mesh_a", self.mesh_verts1[body_id_a], self.meshtrees1[body_id_a], indices_a),
-            ("mesh_b", self.mesh_verts2[body_id_b], self.meshtrees2[body_id_b], indices_b),
+            (
+                "mesh_a",
+                self.mesh_verts1[body_id_a],
+                self.meshtrees1[body_id_a],
+                indices_a,
+            ),
+            (
+                "mesh_b",
+                self.mesh_verts2[body_id_b],
+                self.meshtrees2[body_id_b],
+                indices_b,
+            ),
         )
 
         for name, full_verts, tree, idx in specs:
             idx = np.asarray(idx)
-            if idx.ndim != 1 or (idx.size > 0 and not np.issubdtype(idx.dtype, np.integer)):
+            if idx.ndim != 1 or (
+                idx.size > 0 and not np.issubdtype(idx.dtype, np.integer)
+            ):
                 raise ValueError(f"{name} indices must be a 1D integer array")
 
             # Empty selection or mesh with < 2 vertices cannot span an area
@@ -592,12 +627,11 @@ class NeuronComp(NeuronProcessing):
                 in_patch_fraction = contact_mask[nbr_idx].mean(axis=1)
                 dual_areas_native *= in_patch_fraction
 
-            area_nm2 = float(dual_areas_native.sum() * (self.base_res ** 2))
+            area_nm2 = float(dual_areas_native.sum() * (self.base_res**2))
             areas_nm2.append(area_nm2)
 
         return areas_nm2[0], areas_nm2[1]
 
-    @classmethod
     def compare_pair_in_memory(
         self,
         body_id_a: int,
@@ -621,9 +655,9 @@ class NeuronComp(NeuronProcessing):
         )
 
         voxel_min_counts, total_contact_score = self.count_contact_vertices_by_voxel(
-            body_id_a, 
-            body_id_b,
-            (indices_a, indices_b),
+            body_id_a=body_id_a,
+            body_id_b=body_id_b,
+            adj_verts_idx=(indices_a, indices_b),
             resolution_nm=voxel_size_nm,
         )
         min_area = min(
