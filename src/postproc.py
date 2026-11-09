@@ -1164,7 +1164,7 @@ def visualize_contact_results(
 						k=faces[:, 2],
 						name=f"Mesh {label}",
 						color=color,
-						opacity=0.16,
+						opacity=0.10,
 						hoverinfo="skip",
 					)
 				)
