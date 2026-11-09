@@ -1,10 +1,10 @@
-from navis import MeshNeuron
 from numpy import ndarray
-from typing import Any, Mapping, Optional
+from typing import Any, Optional
+from collections.abc import Mapping
 import logging
 from pathlib import Path
 
-from navis import NeuronList
+from navis import NeuronList, MeshNeuron
 import navis.interfaces.neuprint as neu
 import numpy as np
 import pandas as pd
@@ -235,8 +235,8 @@ class NeuronComp(NeuronProcessing):
     @classmethod
     def from_neurons(
         cls,
-        neurons1: Mapping[int, navis.MeshNeuron],
-        neurons2: Mapping[int, navis.MeshNeuron] | None = None,
+        neurons1: Mapping[int, MeshNeuron],
+        neurons2: Mapping[int, MeshNeuron] | None = None,
         *,
         base_res: float = 8.0,
     ) -> "NeuronComp":
