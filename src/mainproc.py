@@ -24,6 +24,17 @@ class NeuronList(navis.Neuron)"""
 
 
 
+logging.basicConfig(level=logging.INFO)
+
+"""@dataclass(frozen=False)
+class Neuron:
+    # Class representing one neuron
+    
+@dataclass(frozen=False)
+class NeuronList(navis.Neuron)"""
+
+
+
 class NeuronProcessing:
     """Handle unit conversion and neuron annotation lookups (online and local).
     Args:
