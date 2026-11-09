@@ -1,6 +1,6 @@
 from navis import MeshNeuron
 from numpy import ndarray
-from typing import Any
+from typing import Any, Mapping, Optional
 import logging
 from pathlib import Path
 
@@ -231,15 +231,6 @@ class NeuronComp(NeuronProcessing):
         return self.mesh_verts1
     def get_meshverts2(self):
         return self.mesh_verts2
-    
-    def adjacent_vertices(
-        self, body_id_a: int, body_id_b: int, threshold_nm: float, *args, **kwargs
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Return vertices in each mesh that are near any vertex in the other.
-
-        A vertex is included when its nearest vertex in the other array is
-        strictly closer than ``threshold_nm``. This method delegates the
-        search to :meth:`adjacent_vertex_indices` and only selects coordinates.
 
     @classmethod
     def from_neurons(
