@@ -8,6 +8,7 @@ from navis import NeuronList
 import navis.interfaces.neuprint as neu
 import numpy as np
 import pandas as pd
+from numpy import ndarray
 
 # from dataclass import dataclass
 import preproc
@@ -229,32 +230,99 @@ class NeuronComp(NeuronProcessing):
         strictly closer than ``threshold_nm``. This method delegates the
         search to :meth:`adjacent_vertex_indices` and only selects coordinates.
 
-        Args:
-            vertices_a: First mesh's vertex coordinates, shaped ``(n, 3)``.
-            vertices_b: Second mesh's vertex coordinates, shaped ``(m, 3)``.
-            threshold_nm: Exclusive maximum distance, in nm. Must be finite and
-                non-negative.
+    @classmethod
+    def from_neurons(
+        cls,
+        neurons1: Mapping[int, navis.MeshNeuron],
+        neurons2: Mapping[int, navis.MeshNeuron] | None = None,
+        *,
+        base_res: float = 8.0,
+    ) -> "NeuronComp":
+        """Prepare the existing contact engine from in-memory navis meshes.
 
-        Returns:
-            A pair ``(near_a, near_b)``. ``near_a`` contains vertices from
-            ``vertices_a`` near at least one vertex in ``vertices_b``;
-            ``near_b`` contains the reciprocal matches. Each result has shape
-            ``(number_of_matches, 3)`` and preserves the input coordinate
-            values and order. No matches yields arrays shaped ``(0, 3)``.
+        Registry keys and neuron IDs must be matching integers. Every mesh must
+        declare the same isotropic scale as ``base_res``; no coordinates, faces
+        or dtypes are converted here. For a NeuronList use ``{n.id: n for n in
+        neurons}`` after checking that IDs are unique.
 
-        Raises:
-            ValueError: If an input is not a finite ``(n, 3)`` array, or if
-                ``threshold_nm`` is negative or non-finite.
-            TypeError: If ``threshold_nm`` is not numeric.
+        Mesh objects/arrays are borrowed, not copied. Treat their geometry and
+        units as read-only while this comparison is in use. After transforming,
+        processing or rescaling geometry, discard old contact indices and build
+        a new comparison with this factory; external caches cannot auto-update.
+        The mappings themselves are shallow snapshots.
+
+        Omitting ``neurons2`` or supplying the same mapping shares both sides'
+        objects, vertices, bounds and trees. Both cohorts must be nonempty.
+        Mesh paths are empty for this in-memory API; the directory constructor
+        and runner CLI remain unchanged. Bounds use vertices only, not attached
+        connectors. Scientific methods and threshold semantics are unchanged.
         """
-        # The public-facing vertex query simply resolves the indices returned by the
-        # KD-tree-based proximity pass back to the original mesh coordinates.
-        indices_a, indices_b = self.adjacent_vertex_indices(
-            body_id_a, body_id_b, threshold_nm
+        scale = preproc._validate_mesh_scale(base_res)
+        if not isinstance(neurons1, Mapping) or (
+            neurons2 is not None and not isinstance(neurons2, Mapping)
+        ):
+            raise TypeError("neurons1 and neurons2 must be body-ID mappings")
+        same_set = neurons2 is None or neurons2 is neurons1
+        first = dict(neurons1)
+        second = first if same_set else dict(neurons2)
+        for registry in (first,) if same_set else (first, second):
+            if not registry:
+                raise ValueError("MeshNeuron comparisons require nonempty cohorts")
+            for body_id, mesh in registry.items():
+                preproc._validate_mesh_neuron(mesh, body_id, scale)
+
+        comparison = cls(base_res=scale)
+        comparison.neurons1, comparison.neurons2 = first, second
+        comparison.mesh_verts1 = {bid: mesh.vertices for bid, mesh in first.items()}
+        comparison.mesh_verts2 = (
+            comparison.mesh_verts1
+            if same_set
+            else {bid: mesh.vertices for bid, mesh in second.items()}
         )
-        return self.mesh_verts1[body_id_a][indices_a], self.mesh_verts2[body_id_b][
-            indices_b
-        ]
+        comparison.meshbounds1 = preproc.preload_meshbounds(comparison.mesh_verts1)
+        comparison.meshbounds2 = (
+            comparison.meshbounds1
+            if same_set
+            else preproc.preload_meshbounds(comparison.mesh_verts2)
+        )
+        comparison.meshtrees1 = preproc.preload_meshtrees(comparison.mesh_verts1)
+        comparison.meshtrees2 = (
+            comparison.meshtrees1
+            if same_set
+            else preproc.preload_meshtrees(comparison.mesh_verts2)
+        )
+        if same_set:
+            comparison.meshpaths2 = comparison.meshpaths1
+        return comparison
+
+    def get_vertices(
+        self, body_id: int, indices: ndarray | None = None, *args, **kwargs
+    ) -> ndarray:
+        """Get vertices of a neuron after passing its body id and indices in class-owned meshvertices dicts, if no indices, then get all verts.
+
+            Args:
+                body_id (int): body id of neuron
+                indices (ndarray | None, optional): indices of neuron vertices to return. Defaults to None.
+
+            Raises:
+                ValueError: bodyid in neither class-owned mesh dict 
+
+            Returns:
+                ndarray: vertices matching the indices or all vertices of neuron with bodyid
+        """
+        if body_id in self.mesh_verts1.keys():
+            return (
+                self.mesh_verts1[body_id][indices]
+                if indices
+                else self.mesh_verts1[body_id]
+            )
+        elif body_id in self.mesh_verts2.keys():
+            return (
+                self.mesh_verts2[body_id][indices]
+                if indices
+                else self.mesh_verts2[body_id]
+            )
+        raise ValueError("bodyid in neither class-owned mesh dict")
 
     def adjacent_vertex_indices(
         self, body_id_a: int, body_id_b: int, threshold_native: float, *args, **kwargs
@@ -631,9 +699,9 @@ class NeuronComp(NeuronProcessing):
         )
 
         voxel_min_counts, total_contact_score = self.count_contact_vertices_by_voxel(
-            body_id_a,
-            body_id_b,
-            (indices_a, indices_b),
+            body_id_a=body_id_a,
+            body_id_b=body_id_b,
+            adj_verts_idx=(indices_a, indices_b),
             resolution_nm=voxel_size_nm,
         )
         min_area = min(
