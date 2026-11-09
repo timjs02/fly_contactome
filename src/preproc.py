@@ -1,5 +1,4 @@
-import navis.core.neuronlist
-from navis.core.mesh import MeshNeuron
+from navis import NeuronList, MeshNeuron
 import argparse
 import json
 import logging
@@ -8,11 +7,11 @@ from collections.abc import Mapping, Sequence
 from numbers import Integral, Real
 from pathlib import Path
 
+import pint
 import asyncssh
 import navis
 import numpy as np
 import pandas as pd
-from navis import NeuronList
 from navis.interfaces.neuprint import Client, fetch_mesh_neuron
 from scipy.spatial import KDTree
 
@@ -265,7 +264,29 @@ def parse_runner_config(
     )
     return data_config_a, data_config_b, run_config, visualization_config
 
+def get_neuprint_client(ds: str, tok_path: str) -> Client:
+    """Create a neuprint client for the given dataset and token file.
 
+    Args:
+        ds: Dataset name (e.g., "hemibrain:v1.2.1").
+        tok_path: Path to a text file containing the neuprint API token.
+
+    Returns:
+        An initialized :class:`navis.interfaces.neuprint.Client` instance.
+
+    Raises:
+        FileNotFoundError: If the token file does not exist.
+        ValueError: If the token file is empty or contains only whitespace.
+    """
+    token_file = Path(tok_path)
+    if not token_file.exists():
+        raise FileNotFoundError(f"Neuprint token file not found: {token_file}")
+    with token_file.open("r", encoding="utf-8") as handle:
+        token = handle.read().strip()
+    if not token:
+        raise ValueError(f"Neuprint token file is empty or whitespace: {token_file}")
+    return Client("https://neuprint.janelia.org", dataset=ds, token=token)
+    
 # The dataset loader is intentionally flexible: it accepts tabular data in the
 # common neuroscience formats and then normalizes the ID and quality-control
 # columns that downstream contact analyses expect.
@@ -584,7 +605,7 @@ def _validate_mesh_neuron(
         raise ValueError(f"Body {body_id} has out-of-range face indices")
     try:
         units_nm = np.asarray(
-            mesh.convert_units("nm", inplace=False).units_xyz().magnitude, dtype=float
+            mesh.units_xyz.magnitude, dtype=float
         )
     except (AttributeError, TypeError, ValueError) as exc:
         raise ValueError(f"Body {body_id} must declare physical length units") from exc
@@ -594,6 +615,9 @@ def _validate_mesh_neuron(
             "convert coordinates explicitly before preparing the comparison"
         )
 
+# TODO: recheck unit conversion logic and whether to use navis.MeshNeuron.convert_units() or not. 
+# The current implementation uses convert_units() to check if the units of the mesh match the expected nm_per_native_unit. If they don't match, it raises a ValueError. 
+# This is important for ensuring that all meshes are in the same unit system before performing any analysis.
 def load_mesh_neuron(
     obj_path: str | Path | None,
     body_id: int,
@@ -626,7 +650,6 @@ def load_mesh_neuron(
         raise ValueError("must specify obj_path and body_id -_-")
     _validate_mesh_neuron(mesh, body_id, scale)
     return mesh
-
 
 def preload_mesh_neurons(
     mesh_paths: Mapping[int, str | Path],
@@ -930,7 +953,7 @@ def fetch_via_neuprint(c: Client, nl: list[int]) -> NeuronList:
         lod=0,
         with_synapses=True,
         missing_mesh="raise",
-        max_threads=os.cpu_count(),
+        max_threads=os.cpu_count() or 1,
         parallel=True,
     )
     return ns
