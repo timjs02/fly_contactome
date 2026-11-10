@@ -1,14 +1,20 @@
+from navis import NeuronList, MeshNeuron
 import argparse
-from scipy.spatial import KDTree
-import pandas as pd
-import numpy as np
-from typing import Optional, List, Sequence, Union
-from pathlib import Path
-import logging
 import json
+import json
+import logging
 import os
+from collections.abc import Mapping, Sequence
+from numbers import Integral, Real
+from pathlib import Path
+
+import pint
 import asyncssh
-from navis.interfaces.neuprint import Client
+import navis
+import numpy as np
+import pandas as pd
+from navis.interfaces.neuprint import Client, fetch_mesh_neuron
+from scipy.spatial import KDTree
 
 from config import DataConfig, RunConfig, VisualizationConfig
 
@@ -159,6 +165,7 @@ def build_runner_argument_parser() -> argparse.ArgumentParser:
     )
     return parser
 
+
 def parse_runner_config(
     argv: Sequence[str] | None = None,
 ) -> tuple[DataConfig, DataConfig, RunConfig, VisualizationConfig]:
@@ -201,7 +208,9 @@ def parse_runner_config(
         or arguments.visualization_output_dir is not None
     )
     if arguments.mode == "analyze" and selection_options_used:
-        parser.error("visualization options require --mode visualize or --mode analyze-and-visualize")
+        parser.error(
+            "visualization options require --mode visualize or --mode analyze-and-visualize"
+        )
 
     top_n = (
         arguments.top_by_area
@@ -227,18 +236,22 @@ def parse_runner_config(
         mesh_dir=mesh_dir_b,
         nm_per_native_unit=arguments.nm_per_native_unit,
     )
-    
+
     # Keep established sweep defaults when the corresponding CLI options are omitted.
     thresholds_nm = arguments.thresholds_nm or (25.0, 50.0, 75.0, 100.0)
     voxel_sizes_nm = arguments.voxel_sizes_nm or (200.0, 400.0)
-    
+
     if arguments.output_dir is None:
         # Separate default roots by mesh-set names; runner adds a unique run folder below.
         output_name = data_config_a.mesh_dir.name
-        if data_config_a.mesh_dir.expanduser().resolve() != data_config_b.mesh_dir.expanduser().resolve():
+        if (
+            data_config_a.mesh_dir.expanduser().resolve()
+            != data_config_b.mesh_dir.expanduser().resolve()
+        ):
             output_name += "_" + data_config_b.mesh_dir.name
         output_dir = data_config_a.mesh_dir.parent / "exports" / output_name
-    else: output_dir = arguments.output_dir
+    else:
+        output_dir = arguments.output_dir
 
     run_config = RunConfig(
         thresholds_nm=thresholds_nm,
@@ -250,12 +263,16 @@ def parse_runner_config(
         mode=arguments.mode,
         results_csv=Path(arguments.results_csv) if arguments.results_csv else None,
         selection=(
-            "pair" if arguments.body_pair is not None
-            else "score" if arguments.top_by_score is not None
+            "pair"
+            if arguments.body_pair is not None
+            else "score"
+            if arguments.top_by_score is not None
             else "area"
         ),
         top_n=top_n,
-        body_pair=tuple(arguments.body_pair) if arguments.body_pair is not None else None,
+        body_pair=tuple(arguments.body_pair)
+        if arguments.body_pair is not None
+        else None,
         threshold_nm=arguments.threshold_nm,
         ranking_scope=arguments.ranking_scope,
         output_dir=(
@@ -266,6 +283,29 @@ def parse_runner_config(
     )
     return data_config_a, data_config_b, run_config, visualization_config
 
+def get_neuprint_client(ds: str, tok_path: str) -> Client:
+    """Create a neuprint client for the given dataset and token file.
+
+    Args:
+        ds: Dataset name (e.g., "hemibrain:v1.2.1").
+        tok_path: Path to a text file containing the neuprint API token.
+
+    Returns:
+        An initialized :class:`navis.interfaces.neuprint.Client` instance.
+
+    Raises:
+        FileNotFoundError: If the token file does not exist.
+        ValueError: If the token file is empty or contains only whitespace.
+    """
+    token_file = Path(tok_path)
+    if not token_file.exists():
+        raise FileNotFoundError(f"Neuprint token file not found: {token_file}")
+    with token_file.open("r", encoding="utf-8") as handle:
+        token = handle.read().strip()
+    if not token:
+        raise ValueError(f"Neuprint token file is empty or whitespace: {token_file}")
+    return Client("https://neuprint.janelia.org", dataset=ds, token=token)
+    
 # The dataset loader is intentionally flexible: it accepts tabular data in the
 # common neuroscience formats and then normalizes the ID and quality-control
 # columns that downstream contact analyses expect.
@@ -338,7 +378,9 @@ def load_dataset(
             isinstance(source, str) and isinstance(target, str)
             for source, target in rename_map.items()
         ):
-            raise ValueError("Column rename JSON must be an object of string column names")
+            raise ValueError(
+                "Column rename JSON must be an object of string column names"
+            )
         df = df.rename(columns=rename_map)
 
     # Convert neuron IDs to integers and discard values that cannot be parsed.
@@ -358,14 +400,19 @@ def load_dataset(
     if nan_check_columns is not None:
         if not all(isinstance(column, str) for column in nan_check_columns):
             raise TypeError("nan_check_columns must contain only column-name strings")
-        missing_columns = [column for column in nan_check_columns if column not in df.columns]
+        missing_columns = [
+            column for column in nan_check_columns if column not in df.columns
+        ]
         if missing_columns:
-            raise ValueError(f"NaN check columns not found in dataset: {missing_columns}")
+            raise ValueError(
+                f"NaN check columns not found in dataset: {missing_columns}"
+            )
         if nan_check_columns:
             df = df.dropna(subset=nan_check_columns)
-    
+
     # Return a clean, consecutive index after any rows were removed.
     return df.reset_index(drop=True)
+
 
 def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
     """Read vertex coordinates from a Wavefront OBJ file.
@@ -391,7 +438,7 @@ def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
         raise FileNotFoundError(f"Mesh file not found: {path}")
 
     # Read only OBJ vertex records; other records and comments are irrelevant.
-    vertices: List[List[float]] = []
+    vertices: list[list[float]] = []
     with path.open("r", encoding="utf-8") as handle:
         for line in handle:
             stripped = line.strip()
@@ -403,12 +450,15 @@ def load_obj_vertices(obj_path: str | Path) -> np.ndarray:
                     # Keep the first three coordinates from each vertex record.
                     vertices.append([float(parts[1]), float(parts[2]), float(parts[3])])
                 except ValueError as exc:
-                    raise ValueError(f"Malformed vertex in OBJ file {path}: {stripped}") from exc
+                    raise ValueError(
+                        f"Malformed vertex in OBJ file {path}: {stripped}"
+                    ) from exc
 
     # Reject empty meshes, otherwise return a numeric (n, 3) array.
     if not vertices:
         raise ValueError(f"No vertices found in OBJ file: {path}")
     return np.asarray(vertices, dtype=float)
+
 
 def get_all_mesh_paths(mesh_dir: str | Path | None) -> dict[int, str]:
     """Discover OBJ meshes with numeric body IDs beneath a directory.
@@ -454,11 +504,26 @@ def get_all_mesh_paths(mesh_dir: str | Path | None) -> dict[int, str]:
         raise ValueError(f"No OBJ meshes with numeric body IDs found in {directory}")
     return mesh_paths
 
-def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
-    """Read vertex coordinates and triangulated faces from a Wavefront OBJ file.
 
-    Positive and negative OBJ vertex indices are supported. Polygonal faces
-    are triangulated as a fan while preserving their original winding.
+# TODO: check codebase on usage logic of faces after deciding on following!
+# TODO: should face reshaping to (N * 3, 3) via np.asarray(faces, dtype=np.int32).reshape((-1, 3)) be changed or not? reshaped version matches navis.MeshNeuron version
+# Example: If your original faces array has a shape of (2, 3, 3) (so 2 triangles, totaling 18 elements), the resulting array will have a shape of (6, 3).
+# [
+#   [x1, y1, z1],  # Triangle 0 - Vertex 0
+#   [x2, y2, z2],  # Triangle 0 - Vertex 1
+#   [x3, y3, z3],  # Triangle 0 - Vertex 2
+#   [x4, y4, z4],  # Triangle 1 - Vertex 0
+#   [x5, y5, z5],  # Triangle 1 - Vertex 1
+#   [x6, y6, z6],  # Triangle 1 - Vertex 2
+#   ...
+# ]
+# You should keep the reshaped (-1, 3) version if you are passing this data to 3D rendering engines or graphics libraries (like OpenGL, open3d, trimesh, or a .obj file exporter). These tools almost universally expect a flat, continuous pool of 3D coordinates (Vertices) or a single list of indices.
+# You should leave it in its original (N, 3, 3) shape if you are performing mathematical calculations that rely on individual triangles, such as computing face normals, finding triangle areas, or calculating ray-triangle intersections.
+# 
+def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
+    """Read vertex coordinates (shape N, 3) and triangulated faces from a Wavefront OBJ file.
+
+    Positive and negative OBJ vertex indices are supported. Faces are stored as int indices (shape N*3, 3) into the vertice array, where 3 consecutive arrays in dimension 0 constitute one face.
     """
     # Many OBJ files encode a single mesh as a list of vertices followed by faces.
     # The conversion below keeps the geometric coordinates and also expands each
@@ -480,7 +545,9 @@ def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
                 try:
                     vertices.append([float(parts[1]), float(parts[2]), float(parts[3])])
                 except ValueError as exc:
-                    raise ValueError(f"Malformed vertex in OBJ file {path}: {stripped}") from exc
+                    raise ValueError(
+                        f"Malformed vertex in OBJ file {path}: {stripped}"
+                    ) from exc
             elif parts[0] == "f":
                 if len(parts) < 4:
                     raise ValueError(f"Malformed face in OBJ file {path}: {stripped}")
@@ -489,16 +556,30 @@ def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
                     try:
                         obj_index = int(part.split("/", 1)[0])
                     except ValueError as exc:
-                        raise ValueError(f"Malformed face in OBJ file {path}: {stripped}") from exc
+                        raise ValueError(
+                            f"Malformed face in OBJ file {path}: {stripped}"
+                        ) from exc
                     if obj_index == 0:
-                        raise ValueError(f"Invalid zero-based OBJ face index in {path}: {stripped}")
-                    vertex_index = obj_index - 1 if obj_index > 0 else len(vertices) + obj_index
+                        raise ValueError(
+                            f"Invalid zero-based OBJ face index in {path}: {stripped}"
+                        )
+                    vertex_index = (
+                        obj_index - 1 if obj_index > 0 else len(vertices) + obj_index
+                    )
                     if vertex_index < 0 or vertex_index >= len(vertices):
-                        raise ValueError(f"OBJ face index out of range in {path}: {stripped}")
+                        raise ValueError(
+                            f"OBJ face index out of range in {path}: {stripped}"
+                        )
                     face_indices.append(vertex_index)
 
                 for index in range(1, len(face_indices) - 1):
-                    faces.append([face_indices[0], face_indices[index], face_indices[index + 1]])
+                    faces.append(
+                        [
+                            face_indices[index - 1],
+                            face_indices[index],
+                            face_indices[index + 1],
+                        ]
+                    )
 
     if not vertices:
         raise ValueError(f"No vertices found in OBJ file: {path}")
@@ -507,7 +588,118 @@ def load_obj_mesh(obj_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
         np.asarray(faces, dtype=np.int32).reshape((-1, 3)),
     )
 
-def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
+def _validate_mesh_scale(nm_per_native_unit: float) -> float:
+    """Validate the isotropic coordinate scale used by the mesh bridge."""
+    if isinstance(nm_per_native_unit, bool) or not isinstance(nm_per_native_unit, Real):
+        raise TypeError("nm_per_native_unit must be a real number")
+    scale = float(nm_per_native_unit)
+    if not np.isfinite(scale) or scale <= 0:
+        raise ValueError("nm_per_native_unit must be finite and positive")
+    return scale
+
+def _validate_mesh_neuron(
+    mesh: navis.MeshNeuron, body_id: int, nm_per_native_unit: float
+) -> None:
+    """Check geometry and metadata without processing or changing index order."""
+    if isinstance(body_id, bool) or not isinstance(body_id, Integral):
+        raise TypeError("Mesh registry keys must be integer body IDs")
+    if not isinstance(mesh, navis.MeshNeuron):
+        raise TypeError(f"Body {body_id} must be a navis.MeshNeuron")
+    if (
+        isinstance(mesh.id, bool)
+        or not isinstance(mesh.id, Integral)
+        or mesh.id != body_id
+    ):
+        raise ValueError(f"Mesh ID must match integer registry key {body_id}")
+    vertices, faces = mesh.vertices, mesh.faces
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or not len(vertices):
+        raise ValueError(f"Body {body_id} must have nonempty (n, 3) vertices")
+    if not np.isfinite(vertices).all():
+        raise ValueError(f"Body {body_id} has non-finite vertices")
+    if faces.ndim != 2 or faces.shape[1] != 3:
+        raise ValueError(f"Body {body_id} must have (m, 3) triangular faces")
+    if not np.issubdtype(faces.dtype, np.integer):
+        raise ValueError(f"Body {body_id} must have integer face indices")
+    if faces.size and (faces.min() < 0 or faces.max() >= len(vertices)):
+        raise ValueError(f"Body {body_id} has out-of-range face indices")
+    try:
+        units_nm = np.asarray(
+            mesh.units_xyz.magnitude, dtype=float
+        )
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise ValueError(f"Body {body_id} must declare physical length units") from exc
+    if not np.allclose(units_nm, nm_per_native_unit, rtol=1e-12, atol=0):
+        raise ValueError(
+            f"Body {body_id} units must match isotropic {nm_per_native_unit:g} nm; "
+            "convert coordinates explicitly before preparing the comparison"
+        )
+
+# TODO: recheck unit conversion logic and whether to use navis.MeshNeuron.convert_units() or not. 
+# The current implementation uses convert_units() to check if the units of the mesh match the expected nm_per_native_unit. If they don't match, it raises a ValueError. 
+# This is important for ensuring that all meshes are in the same unit system before performing any analysis.
+def load_mesh_neuron(
+    obj_path: str | Path | None,
+    body_id: int,
+    type: str | None = None,
+    nm_per_native_unit: float = 8.0,
+) -> navis.MeshNeuron:
+    """Load mesh of neuron type as a vertex-order-preserving MeshNeuron from local mesh obj mesh files.
+    If type isn't given, it will be estimated as the parent directory of the mesh file path in "obj_path".
+    
+    Coordinates are float64, matching ``preload_meshes``. Units are metadata,
+    not a coordinate conversion. Duplicate and unused vertices and the existing
+    polygon triangulation are preserved; no mesh processing is performed.
+    Invalid geometry, non-integer IDs and non-positive scales raise errors.
+    """
+    scale = _validate_mesh_scale(nm_per_native_unit)
+    if not isinstance(body_id, Integral):
+        raise TypeError("body_id must be an integer")
+    
+    elif obj_path:
+        if not type: type = str(Path(obj_path).resolve().parent)
+        vertices, faces = load_obj_mesh(obj_path)
+        mesh = navis.MeshNeuron(
+            (vertices.astype(np.float64), faces.astype(np.int32)),
+            id=int(body_id),
+            name=type,
+            units=f"{scale} nm",
+            process=False,
+        )
+    else:
+        raise ValueError("must specify obj_path and body_id -_-")
+    _validate_mesh_neuron(mesh, body_id, scale)
+    return mesh
+
+def preload_mesh_neurons(
+    mesh_paths: Mapping[int, str | Path],
+    type: str | None,
+    neuron_bids: list[int] | None = None,
+    use_neuprint: bool | None = None,
+    client: Client | None = None,
+    nm_per_native_unit: float = 8.0,
+) -> dict[int, navis.MeshNeuron]:
+    """Load a nonempty body-ID registry with faces for opt-in navis analysis.
+
+    Unlike the legacy vertex-only preloader, this retains faces for every body.
+    File and geometry errors propagate; a missing cohort is not silently valid.
+    """
+    scale = _validate_mesh_scale(nm_per_native_unit)
+    if use_neuprint:
+        if not client:
+            raise ValueError("to use neuprint, pass initialized interfaces.neuprint.Client class")
+        elif not neuron_bids: raise ValueError("to use neuprint, pass list of body_ids to fetch corresponding meshes")
+        elif neuron_bids: 
+            ns: dict[int, MeshNeuron] = {int(n.id): n for n in fetch_via_neuprint(client, neuron_bids).neurons}
+    if mesh_paths:
+        ns: dict[int, MeshNeuron] = {
+            int(body_id): load_mesh_neuron(path, body_id, type=type, nm_per_native_unit=scale)
+            for body_id, path in mesh_paths.items()
+        }
+    else: raise ValueError("must load something -_-")
+    return ns
+
+
+def preload_meshes(mesh_paths: dict[int, str]) -> dict[int, np.ndarray]:
     """Load every mesh's vertices into memory.
 
     Args:
@@ -521,27 +713,31 @@ def preload_meshes(mesh_paths: dict[int, str])-> dict[int, np.ndarray]:
         FileNotFoundError: If any OBJ file does not exist.
         ValueError: If any OBJ file has malformed or missing vertices.
     """
-    # Convert each mesh to a compact float32 array once so the comparison stage
+    # Convert each mesh to a compact float64 array once so the comparison stage
     # can query many point sets without repeatedly reparsing the file system.
     return {
-        bid: np.asarray(load_obj_vertices(path), dtype=np.float32)
+        bid: np.asarray(load_obj_vertices(path), dtype=np.float64)
         for bid, path in mesh_paths.items()
-        }
+    }
 
-def preload_meshbounds(mesh_vertices: dict[int, np.ndarray]) -> dict[int, tuple[np.ndarray, np.ndarray]]:
+
+def preload_meshbounds(
+    mesh_vertices: dict[int, np.ndarray],
+) -> dict[int, tuple[np.ndarray, np.ndarray]]:
     """
-        Precompute Axis-Aligned Bounding Boxes (AABB) for instant spatial rejection
-        Bounds structure: (min_x, min_y, min_z), (max_x, max_y, max_z)
+    Precompute Axis-Aligned Bounding Boxes (AABB) for instant spatial rejection
+    Bounds structure: (min_x, min_y, min_z), (max_x, max_y, max_z)
     """
     # The bounding-box test is a cheap geometric filter: if the boxes do not
     # overlap at the supplied threshold, the expensive nearest-neighbor search can
     # be skipped for that body pair.
     return {
         bid: (verts.min(axis=0), verts.max(axis=0))
-        for bid, verts in mesh_vertices.items() 
+        for bid, verts in mesh_vertices.items()
     }
 
-def preload_meshtrees(mesh_vertices: dict[int, np.ndarray])-> dict[int, KDTree]:
+
+def preload_meshtrees(mesh_vertices: dict[int, np.ndarray]) -> dict[int, KDTree]:
     """Build a reusable balanced KDTree for each neuron's vertices.
 
     Args:
@@ -604,9 +800,13 @@ async def fetch_mesh_via_sftp(
     """
     # Require the optional SFTP library and a mapping before doing any work.
     if asyncssh is None:
-        raise RuntimeError("asyncssh is required for SFTP downloads; install it with 'pip install asyncssh'")
+        raise RuntimeError(
+            "asyncssh is required for SFTP downloads; install it with 'pip install asyncssh'"
+        )
     if not isinstance(meshes_by_type, dict):
-        raise TypeError("meshes_by_type must map neuron-type strings to lists of body IDs")
+        raise TypeError(
+            "meshes_by_type must map neuron-type strings to lists of body IDs"
+        )
 
     # Normalize the local destination and prepare the result mapping.
     local_root_path = Path(local_root)
@@ -618,7 +818,9 @@ async def fetch_mesh_via_sftp(
         if not isinstance(neuron_type, str):
             raise TypeError("Neuron-type keys must be strings")
         if not neuron_type or "/" in neuron_type or neuron_type in {".", ".."}:
-            raise ValueError(f"Neuron type must be a single directory name: {neuron_type!r}")
+            raise ValueError(
+                f"Neuron type must be a single directory name: {neuron_type!r}"
+            )
         if not isinstance(body_ids, list):
             raise TypeError(f"Body IDs for neuron type {neuron_type!r} must be a list")
         for body_id in body_ids:
@@ -712,13 +914,17 @@ async def fetch_via_sftp(
         raise TypeError("paths must be a list of pathlib.Path objects")
     for p in paths:
         if not isinstance(p, str):
-            raise TypeError(f"paths entries must be pathlib.Path objects; got {type(p).__name__}")
+            raise TypeError(
+                f"paths entries must be pathlib.Path objects; got {type(p).__name__}"
+            )
 
     # Normalize the local destination and prepare the result mapping.
     local_root_path = Path(local_root).resolve()
     downloads: dict[str, str] = {}
 
-    def _record_transfer(srcpath: bytes, dstpath: bytes, copied: int, total: int) -> None:
+    def _record_transfer(
+        srcpath: bytes, dstpath: bytes, copied: int, total: int
+    ) -> None:
         """Record each remote path reported by the recursive transfer."""
         downloads[os.fsdecode(srcpath)] = os.fsdecode(dstpath)
 
@@ -750,3 +956,23 @@ async def fetch_via_sftp(
 
     # Return the paths only after all requested files have downloaded.
     return downloads
+
+# TODO: examine differences between lod=0 and previously used meshes (local and online)
+def fetch_via_neuprint(c: Client, nl: list[int]) -> NeuronList:
+    """Fetch neurons via neuprint interface "online", requres pre-init neuprint client with loaded api-token and pre-selected dataset
+
+    Args:
+        c (Client): neuprint interface client object
+        nl (list[int]): list of body ids to fetch
+    """
+
+    ns = fetch_mesh_neuron(
+        nl,
+        client=c,
+        lod=0,
+        with_synapses=True,
+        missing_mesh="raise",
+        max_threads=os.cpu_count() or 1,
+        parallel=True,
+    )
+    return ns
