@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import math
 from numbers import Real
 from pathlib import Path
-
+from os import cpu_count
 
 def _validated_float(
     name: str,
@@ -100,8 +100,9 @@ class RunConfig:
         self,
         thresholds_nm: tuple[float, ...] | list[float],
         voxel_size_nm: tuple[float, ...] | list[float],
-        workers: int = 8,
-        output_dir: str | Path = Path("results"),
+        workers: int = cpu_count() or 1,
+        analysis_criteria: list[str] = ["shared_voxel_score", "min_vertex_span_area"],
+        output_dir: str | Path = Path("data/results"),
     ) -> None:
         # The sweep order matters for reporting, so the CLI input is normalized
         # into a fixed tuple before any comparisons or ranking logic run.
@@ -148,6 +149,7 @@ class RunConfig:
         self._thresholds_nm = thresholds
         self._voxelsizes_nm = voxels
         self._workers = workers
+        self._analysis_criteria = analysis_criteria
         self._output_dir = _validated_path("output_dir", output_dir)
 
     @property
@@ -166,6 +168,9 @@ class RunConfig:
     def output_dir(self) -> Path:
         return self._output_dir
 
+    @property
+    def analysis_criteria(self) -> list[str]:
+        return self._analysis_criteria
 
 @dataclass(frozen=True)
 class VisualizationConfig:
