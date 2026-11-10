@@ -12,6 +12,7 @@ from numpy import ndarray
 
 # from dataclass import dataclass
 import preproc
+from preproc import RunConfig
 
 logging.basicConfig(level=logging.INFO)
 
@@ -162,6 +163,7 @@ class NeuronComp(NeuronProcessing):
             neulist_a: dict[int, ndarray] | None = None,
             neulist_b: dict[int, ndarray] | None = None,
         same_type: bool = False,
+        run_conf: RunConfig | None = None,
         base_res: float = 8.0,
     ) -> None:
         """Load mesh sets and prepare their bounds and spatial indexes.
@@ -179,6 +181,7 @@ class NeuronComp(NeuronProcessing):
         self.base_res = base_res
         self.mesh_verts1: dict[int, np.ndarray]
         self.mesh_verts2: dict[int, np.ndarray]
+        self.RunConfig = run_conf
         
         if neuprint_use:
             if not (neulist_a and neulist_b):
@@ -358,8 +361,8 @@ class NeuronComp(NeuronProcessing):
         # This is the core geometric gate for the pipeline: each mesh is queried
         # against the other with a nearest-neighbor threshold to find vertices that
         # are close enough to count as a contact candidate.
-        vertices_a = self.mesh_verts1[body_id_a]
-        vertices_b = self.mesh_verts2[body_id_b]
+        vertices_a = self.get_vertices(body_id_a)
+        vertices_b = self.get_vertices(body_id_b)
 
         for name, vertices in (("vertices_a", vertices_a), ("vertices_b", vertices_b)):
             if vertices.ndim != 2 or vertices.shape[1] != 3:
@@ -585,7 +588,7 @@ class NeuronComp(NeuronProcessing):
         indices_b: np.ndarray,
         k_ring: int = 6,
         weight_by_contact_neighbors: bool = True,
-    ) -> tuple[float, float]:
+    ) -> tuple[np.float64, np.float64]:
         """Estimate the surface area (in nm²) spanned by selected vertices for each neuron.
 
         Uses the prebuilt full-mesh KDTrees (``self.meshtrees1`` and
@@ -617,7 +620,7 @@ class NeuronComp(NeuronProcessing):
         if k_ring < 1:
             raise ValueError("k_ring must be at least 1")
 
-        areas_nm2: list[float] = []
+        areas_nm2: list[np.float64] = []
         specs = (
             (
                 "mesh_a",
@@ -642,7 +645,7 @@ class NeuronComp(NeuronProcessing):
 
             # Empty selection or mesh with < 2 vertices cannot span an area
             if idx.size == 0 or len(full_verts) < 2:
-                areas_nm2.append(0.0)
+                areas_nm2.append(np.float64(0.0))
                 continue
 
             if idx.min() < 0 or idx.max() >= len(full_verts):
@@ -666,14 +669,14 @@ class NeuronComp(NeuronProcessing):
             mean_edge_native = nbr_dists.mean(axis=1)
 
             # Barycentric dual cell area per vertex: 2 * (sqrt(3)/4) * l_i^2
-            dual_areas_native = (np.sqrt(3.0) / 2.0) * np.square(mean_edge_native)
+            dual_areas_native: np.float64 = (np.sqrt(3.0) / 2.0) * np.square(mean_edge_native)
 
             if weight_by_contact_neighbors:
                 # Fraction of 1-ring neighbors that are also part of the contact set
-                in_patch_fraction = contact_mask[nbr_idx].mean(axis=1)
+                in_patch_fraction = np.float64(contact_mask[nbr_idx].mean(axis=1))
                 dual_areas_native *= in_patch_fraction
 
-            area_nm2 = float(dual_areas_native.sum() * (self.base_res**2))
+            area_nm2 = np.float64(dual_areas_native.sum() * (self.base_res**2))
             areas_nm2.append(area_nm2)
 
         return areas_nm2[0], areas_nm2[1]
@@ -682,8 +685,9 @@ class NeuronComp(NeuronProcessing):
         self,
         body_id_a: int,
         body_id_b: int,
-        threshold_native: float,
+        threshold_nm: float,
         voxel_size_nm: float,
+        analysis_criteria: list[str]
     ) -> tuple[int, int, float, float]:
         """Return the shared-voxel score and minimum vertex-span area for one pair.
 
@@ -696,18 +700,27 @@ class NeuronComp(NeuronProcessing):
             First body ID, second body ID, shared-voxel score, and estimated
             minimum contact area in nm².
         """
+        threshold_native = self.get_native_units(threshold_nm)
         indices_a, indices_b = self.adjacent_vertex_indices(
             body_id_a, body_id_b, threshold_native
         )
-
-        voxel_min_counts, total_contact_score = self.count_contact_vertices_by_voxel(
-            body_id_a=body_id_a,
-            body_id_b=body_id_b,
-            adj_verts_idx=(indices_a, indices_b),
-            resolution_nm=voxel_size_nm,
-        )
-        min_area = min(
-            self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b)
-        )
-
-        return (body_id_a, body_id_b, total_contact_score, min_area)
+        total_contact_score: int = 0
+        min_area: np.float64 = np.float64(0)
+        if "shared_voxel_score" in analysis_criteria:
+            voxel_min_counts, total_contact_score = self.count_contact_vertices_by_voxel(
+                body_id_a=body_id_a,
+                body_id_b=body_id_b,
+                adj_verts_idx=(indices_a, indices_b),
+                resolution_nm=voxel_size_nm,
+            )
+        if "min_vertex_span_area" in analysis_criteria:
+            min_area = min(
+                self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b)
+            )
+        if total_contact_score and min_area:
+            return (body_id_a, body_id_b, total_contact_score, min_area)
+        if total_contact_score and not min_area:
+            return (body_id_a, body_id_b, total_contact_score, 0.0) 
+        if not total_contact_score and min_area:
+            return (body_id_a, body_id_b, 0, min_area) 
+        else: return (body_id_a, body_id_b, 0, 0.0)
