@@ -4,6 +4,9 @@ from collections.abc import Mapping
 import logging
 from pathlib import Path
 
+from collections.abc import Iterator, Sequence
+from itertools import combinations, product
+
 from navis import NeuronList, MeshNeuron
 import navis.interfaces.neuprint as neu
 import numpy as np
@@ -605,6 +608,50 @@ class NeuronComp(NeuronProcessing):
             return False
         return True
 
+    def get_aabb_pair_batches(
+        self,
+        mesh_ids_a: Sequence[int],
+        mesh_ids_b: Sequence[int],
+        *,
+        same_type: bool,
+        threshold_native: float,
+        batch_size: int,
+    ) -> Iterator[list[tuple[int, int]]]:
+        """Yield bounded groups of pairs whose existing AABBs overlap.
+
+        Args:
+            comparison: Preloaded comparison object providing mesh bounds.
+            mesh_ids_a: Body IDs in the first mesh set.
+            mesh_ids_b: Body IDs in the second mesh set.
+            same_directory: Use unique unordered pairs for a self-comparison.
+            threshold_native: Bounding-box margin in mesh-native units.
+            batch_size: Maximum number of candidate pairs yielded at once.
+                (usually take e.g. max(run_config.workers * 4, 1) )
+        Yields:
+            Batches of body-ID pairs that pass the existing AABB test.
+        """
+        ordered_a = sorted(mesh_ids_a)
+        if same_type:
+            possible_pairs = combinations(ordered_a, 2)
+        else:
+            possible_pairs = product(ordered_a, sorted(mesh_ids_b))
+
+        batch: list[tuple[int, int]] = []
+        # The expensive mesh-comparison work is only worth scheduling for pairs whose
+        # axis-aligned bounding boxes already overlap in the native coordinate frame.
+        # This cheap pruning step avoids submitting a large number of irrelevant jobs to
+        # the thread pool while still preserving the exact geometry checks later.
+        for body_id_a, body_id_b in possible_pairs:
+            # Reuse NeuronComp's precomputed bounds and pruning rule before scheduling work.
+            if not self.boxes_overlap(body_id_a, body_id_b, threshold_native):
+                continue
+            batch.append((body_id_a, body_id_b))
+            if len(batch) == batch_size:
+                yield batch
+                batch = []
+        if batch:
+            yield batch
+            
     def vertex_span_surface_area(
         self,
         body_id_a: int,
