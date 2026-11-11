@@ -1,5 +1,6 @@
 /.DS_Store
 /.flyenv
+/.venv
 /.pytest_cache
 /.vscode
 /.kilo
