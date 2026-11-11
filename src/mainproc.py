@@ -4,6 +4,9 @@ from collections.abc import Mapping
 import logging
 from pathlib import Path
 
+from collections.abc import Iterator, Sequence
+from itertools import combinations, product
+
 from navis import NeuronList, MeshNeuron
 import navis.interfaces.neuprint as neu
 import numpy as np
@@ -12,6 +15,7 @@ from numpy import ndarray
 
 # from dataclass import dataclass
 import preproc
+from preproc import RunConfig
 
 logging.basicConfig(level=logging.INFO)
 
@@ -159,9 +163,10 @@ class NeuronComp(NeuronProcessing):
         meshdir1: Path | None = None,
         meshdir2: Path | None = None,
         neuprint_use: bool | None = True,
-            neulist_a: dict[int, ndarray] | None = None,
-            neulist_b: dict[int, ndarray] | None = None,
+            neulist_a: dict[int, MeshNeuron] | None = None,
+            neulist_b: dict[int, MeshNeuron] | None = None,
         same_type: bool = False,
+        run_conf: RunConfig | None = None,
         base_res: float = 8.0,
     ) -> None:
         """Load mesh sets and prepare their bounds and spatial indexes.
@@ -179,17 +184,21 @@ class NeuronComp(NeuronProcessing):
         self.base_res = base_res
         self.mesh_verts1: dict[int, np.ndarray]
         self.mesh_verts2: dict[int, np.ndarray]
+        self.RunConfig = run_conf
         
         if neuprint_use:
-            if not (neulist_a and neulist_b):
-                raise ValueError("missing neulist args")
-            # TODO: unify same_directory logic to same_type logic
-            self.set_meshverts1(neulist_a)
-            if same_type:
-                self.set_meshverts2(self.mesh_verts1)
-            else:
-                self.set_meshverts2(neulist_b)
+            if not (neulist_a or neulist_b):
+                raise ValueError("missing neulist args")        
             
+            if neulist_a:
+                self.id_meshobj_map_a: dict[int, MeshNeuron] = neulist_a
+                if same_type:
+                    self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_a
+                    self._convertNlToArray("b", neulist_a)
+                elif neulist_b:
+                    self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_b
+                    self._convertNlToArray("b", neulist_b)
+
         else:
             self.meshpaths1 = preproc.get_all_mesh_paths(meshdir1)
             if same_type and not (meshdir1 and meshdir2
@@ -221,7 +230,24 @@ class NeuronComp(NeuronProcessing):
             if same_type
             else preproc.preload_meshtrees(self.mesh_verts2)
         )
-        
+    
+    def _convertNlToArray(self, target: str, neulist: dict[int, MeshNeuron]):
+        """Convert a NeuronList to a dictionary of body IDs to vertex arrays.
+
+        Args:
+            target: A string indicating which mesh set to populate ('a' or 'b').
+            neulist: A dictionary mapping body IDs to MeshNeuron objects.
+
+        Raises:
+            ValueError: If the target is not 'a' or 'b'.
+        """
+        if target == "a":
+            self.mesh_verts1 = {bid: mesh.vertices for bid, mesh in neulist.items()}
+        elif target == "b":
+            self.mesh_verts2 = {bid: mesh.vertices for bid, mesh in neulist.items()}
+        else:
+            raise ValueError("target must be 'a' or 'b'")
+    
     def set_meshverts1(self, d: dict[int, ndarray]):
         self.mesh_verts1 = d
     def set_meshverts2(self, d: dict[int, ndarray]):
@@ -326,6 +352,11 @@ class NeuronComp(NeuronProcessing):
             )
         raise ValueError("bodyid in neither class-owned mesh dict")
 
+    def get_meshneuron(self, bodyid: int) -> MeshNeuron:
+        if bodyid in self.id_meshobj_map_a: return self.id_meshobj_map_a[bodyid]
+        elif bodyid in self.id_meshobj_map_b: return self.id_meshobj_map_b[bodyid]
+        raise ValueError("bodyid in neither meshobj map loaded")
+
     def adjacent_vertex_indices(
         self, body_id_a: int, body_id_b: int, threshold_native: float, *args, **kwargs
     ) -> tuple[np.ndarray, np.ndarray]:
@@ -358,8 +389,8 @@ class NeuronComp(NeuronProcessing):
         # This is the core geometric gate for the pipeline: each mesh is queried
         # against the other with a nearest-neighbor threshold to find vertices that
         # are close enough to count as a contact candidate.
-        vertices_a = self.mesh_verts1[body_id_a]
-        vertices_b = self.mesh_verts2[body_id_b]
+        vertices_a = self.get_vertices(body_id_a)
+        vertices_b = self.get_vertices(body_id_b)
 
         for name, vertices in (("vertices_a", vertices_a), ("vertices_b", vertices_b)):
             if vertices.ndim != 2 or vertices.shape[1] != 3:
@@ -577,6 +608,50 @@ class NeuronComp(NeuronProcessing):
             return False
         return True
 
+    def get_aabb_pair_batches(
+        self,
+        mesh_ids_a: Sequence[int],
+        mesh_ids_b: Sequence[int],
+        *,
+        same_type: bool,
+        threshold_native: float,
+        batch_size: int,
+    ) -> Iterator[list[tuple[int, int]]]:
+        """Yield bounded groups of pairs whose existing AABBs overlap.
+
+        Args:
+            comparison: Preloaded comparison object providing mesh bounds.
+            mesh_ids_a: Body IDs in the first mesh set.
+            mesh_ids_b: Body IDs in the second mesh set.
+            same_directory: Use unique unordered pairs for a self-comparison.
+            threshold_native: Bounding-box margin in mesh-native units.
+            batch_size: Maximum number of candidate pairs yielded at once.
+                (usually take e.g. max(run_config.workers * 4, 1) )
+        Yields:
+            Batches of body-ID pairs that pass the existing AABB test.
+        """
+        ordered_a = sorted(mesh_ids_a)
+        if same_type:
+            possible_pairs = combinations(ordered_a, 2)
+        else:
+            possible_pairs = product(ordered_a, sorted(mesh_ids_b))
+
+        batch: list[tuple[int, int]] = []
+        # The expensive mesh-comparison work is only worth scheduling for pairs whose
+        # axis-aligned bounding boxes already overlap in the native coordinate frame.
+        # This cheap pruning step avoids submitting a large number of irrelevant jobs to
+        # the thread pool while still preserving the exact geometry checks later.
+        for body_id_a, body_id_b in possible_pairs:
+            # Reuse NeuronComp's precomputed bounds and pruning rule before scheduling work.
+            if not self.boxes_overlap(body_id_a, body_id_b, threshold_native):
+                continue
+            batch.append((body_id_a, body_id_b))
+            if len(batch) == batch_size:
+                yield batch
+                batch = []
+        if batch:
+            yield batch
+            
     def vertex_span_surface_area(
         self,
         body_id_a: int,
@@ -585,7 +660,7 @@ class NeuronComp(NeuronProcessing):
         indices_b: np.ndarray,
         k_ring: int = 6,
         weight_by_contact_neighbors: bool = True,
-    ) -> tuple[float, float]:
+    ) -> tuple[np.float64, np.float64]:
         """Estimate the surface area (in nm²) spanned by selected vertices for each neuron.
 
         Uses the prebuilt full-mesh KDTrees (``self.meshtrees1`` and
@@ -617,7 +692,7 @@ class NeuronComp(NeuronProcessing):
         if k_ring < 1:
             raise ValueError("k_ring must be at least 1")
 
-        areas_nm2: list[float] = []
+        areas_nm2: list[np.float64] = []
         specs = (
             (
                 "mesh_a",
@@ -642,7 +717,7 @@ class NeuronComp(NeuronProcessing):
 
             # Empty selection or mesh with < 2 vertices cannot span an area
             if idx.size == 0 or len(full_verts) < 2:
-                areas_nm2.append(0.0)
+                areas_nm2.append(np.float64(0.0))
                 continue
 
             if idx.min() < 0 or idx.max() >= len(full_verts):
@@ -666,14 +741,14 @@ class NeuronComp(NeuronProcessing):
             mean_edge_native = nbr_dists.mean(axis=1)
 
             # Barycentric dual cell area per vertex: 2 * (sqrt(3)/4) * l_i^2
-            dual_areas_native = (np.sqrt(3.0) / 2.0) * np.square(mean_edge_native)
+            dual_areas_native: np.float64 = (np.sqrt(3.0) / 2.0) * np.square(mean_edge_native)
 
             if weight_by_contact_neighbors:
                 # Fraction of 1-ring neighbors that are also part of the contact set
-                in_patch_fraction = contact_mask[nbr_idx].mean(axis=1)
+                in_patch_fraction = np.float64(contact_mask[nbr_idx].mean(axis=1))
                 dual_areas_native *= in_patch_fraction
 
-            area_nm2 = float(dual_areas_native.sum() * (self.base_res**2))
+            area_nm2 = np.float64(dual_areas_native.sum() * (self.base_res**2))
             areas_nm2.append(area_nm2)
 
         return areas_nm2[0], areas_nm2[1]
@@ -682,9 +757,10 @@ class NeuronComp(NeuronProcessing):
         self,
         body_id_a: int,
         body_id_b: int,
-        threshold_native: float,
+        threshold_nm: float,
         voxel_size_nm: float,
-    ) -> tuple[int, int, float, float]:
+        analysis_criteria: list[str]
+    ) -> dict[str, Any]:
         """Return the shared-voxel score and minimum vertex-span area for one pair.
 
         ``threshold_native`` is expressed in mesh coordinate units;
@@ -696,18 +772,45 @@ class NeuronComp(NeuronProcessing):
             First body ID, second body ID, shared-voxel score, and estimated
             minimum contact area in nm².
         """
+        threshold_native = self.get_native_units(threshold_nm)
         indices_a, indices_b = self.adjacent_vertex_indices(
             body_id_a, body_id_b, threshold_native
         )
-
-        voxel_min_counts, total_contact_score = self.count_contact_vertices_by_voxel(
-            body_id_a=body_id_a,
-            body_id_b=body_id_b,
-            adj_verts_idx=(indices_a, indices_b),
-            resolution_nm=voxel_size_nm,
-        )
-        min_area = min(
-            self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b)
-        )
-
-        return (body_id_a, body_id_b, total_contact_score, min_area)
+        total_contact_score: int = 0
+        min_area: np.float64 = np.float64(0)
+        if not analysis_criteria: raise ValueError("No valid analysis criteria provided.")
+        res = {}
+        if "shared_voxel_score" in analysis_criteria:
+            voxel_min_counts, total_contact_score = self.count_contact_vertices_by_voxel(
+                body_id_a=body_id_a,
+                body_id_b=body_id_b,
+                adj_verts_idx=(indices_a, indices_b),
+                resolution_nm=voxel_size_nm,
+            )
+            res.update({"total_contact_score": total_contact_score})
+        if "min_vertex_span_area" in analysis_criteria:
+            min_area = min(
+                self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b)
+            )
+            res.update({"min_area": min_area})
+        if "min_vertex_span_area_frac" in analysis_criteria:
+            # PRECONDITION: WATERTIGHT MESH
+            area_a, area_b = self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b)
+            total_a, total_b = self.get_meshneuron(body_id_a).trimesh.area*(self.base_res**2), self.get_meshneuron(body_id_b).trimesh.area*(self.base_res**2)
+            min_area_frac = min(area_a / total_a, area_b / total_b)
+            res.update({"min_area_frac": min_area_frac})
+        if "save_adj_vertices" in analysis_criteria:
+            res.update({"save_adj_vertices_a": self.mesh_verts1[body_id_a][indices_a]})
+            res.update({"save_adj_vertices_b": self.mesh_verts2[body_id_b][indices_b]})
+        if "mesh_density" in analysis_criteria:
+            # PRECONDITION: WATERTIGHT MESH
+            dens_a = self.id_meshobj_map_a[body_id_a].trimesh.density
+            dens_b = self.id_meshobj_map_b[body_id_b].trimesh.density
+            res.update({"mesh_density_a": dens_a, "mesh_density_b": dens_b})
+        if "min_frac_adj_verts" in analysis_criteria:
+            frac_adj_a = len(indices_a) / len(self.mesh_verts1[body_id_a]) if len(self.mesh_verts1[body_id_a]) > 0 else 0
+            frac_adj_b = len(indices_b) / len(self.mesh_verts2[body_id_b]) if len(self.mesh_verts2[body_id_b]) > 0 else 0
+            min_frac_adj = min(frac_adj_a, frac_adj_b)
+            res.update({"min_frac_adj": min_frac_adj})
+        
+        return res
