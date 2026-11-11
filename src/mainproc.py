@@ -162,7 +162,7 @@ class NeuronComp(NeuronProcessing):
         self,
         meshdir1: Path | None = None,
         meshdir2: Path | None = None,
-        neuprint_use: bool | None = True,
+        neuprint_use: bool | None = None,
             neulist_a: dict[int, MeshNeuron] | None = None,
             neulist_b: dict[int, MeshNeuron] | None = None,
         same_type: bool = False,
@@ -185,19 +185,35 @@ class NeuronComp(NeuronProcessing):
         self.mesh_verts1: dict[int, np.ndarray]
         self.mesh_verts2: dict[int, np.ndarray]
         self.RunConfig = run_conf
-        
+        # Query caches: nearest-neighbor distances per body-ID pair and
+        # full-mesh k-ring neighbor tables. They are invalidated whenever the
+        # vertex data behind them is replaced (see _invalidate_query_caches).
+        self._nn_distance_cache: dict[
+            tuple[int, int], tuple[float, np.ndarray, np.ndarray]
+        ] = {}
+        self._knn_table_cache: dict[
+            tuple[str, int, int], tuple[np.ndarray, np.ndarray, np.ndarray]
+        ] = {}
+
+        # When the mode is not stated, infer it from the provided arguments so
+        # local OBJ runs keep working without passing neuprint_use=False.
+        if neuprint_use is None:
+            neuprint_use = neulist_a is not None or neulist_b is not None
+
         if neuprint_use:
-            if not (neulist_a or neulist_b):
-                raise ValueError("missing neulist args")        
-            
-            if neulist_a:
-                self.id_meshobj_map_a: dict[int, MeshNeuron] = neulist_a
-                if same_type:
-                    self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_a
-                    self._convertNlToArray("b", neulist_a)
-                elif neulist_b:
-                    self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_b
-                    self._convertNlToArray("b", neulist_b)
+            if not neulist_a:
+                raise ValueError("neuprint mode requires neulist_a")
+            self.id_meshobj_map_a: dict[int, MeshNeuron] = neulist_a
+            self._convertNlToArray("a", neulist_a)
+            if same_type:
+                self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_a
+            elif neulist_b:
+                self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_b
+            else:
+                raise ValueError(
+                    "neuprint mode requires neulist_b when same_type is False"
+                )
+            self._convertNlToArray("b", self.id_meshobj_map_b)
 
         else:
             self.meshpaths1 = preproc.get_all_mesh_paths(meshdir1)
@@ -247,11 +263,19 @@ class NeuronComp(NeuronProcessing):
             self.mesh_verts2 = {bid: mesh.vertices for bid, mesh in neulist.items()}
         else:
             raise ValueError("target must be 'a' or 'b'")
-    
+        self._invalidate_query_caches()
+
+    def _invalidate_query_caches(self) -> None:
+        """Drop cached queries after the underlying mesh vertices change."""
+        self._nn_distance_cache = {}
+        self._knn_table_cache = {}
+
     def set_meshverts1(self, d: dict[int, ndarray]):
         self.mesh_verts1 = d
+        self._invalidate_query_caches()
     def set_meshverts2(self, d: dict[int, ndarray]):
         self.mesh_verts2 = d
+        self._invalidate_query_caches()
     
     def get_meshverts1(self):
         return self.mesh_verts1
@@ -353,6 +377,21 @@ class NeuronComp(NeuronProcessing):
         raise ValueError("bodyid in neither class-owned mesh dict")
 
     def get_meshneuron(self, bodyid: int) -> MeshNeuron:
+        """Return the mesh object behind a body ID.
+
+        Only neuprint-mode runs hold full ``MeshNeuron`` objects; local OBJ runs
+        store plain vertex arrays. Area-fraction and mesh-density criteria rely
+        on mesh objects, so local runs raise here instead of reporting a
+        fallback.
+
+        Raises:
+            ValueError: If the body ID is unknown or no mesh objects are loaded.
+        """
+        if not hasattr(self, "id_meshobj_map_a"):
+            raise ValueError(
+                "no mesh objects loaded; area-fraction and mesh-density "
+                "criteria require neuprint-mode runs"
+            )
         if bodyid in self.id_meshobj_map_a: return self.id_meshobj_map_a[bodyid]
         elif bodyid in self.id_meshobj_map_b: return self.id_meshobj_map_b[bodyid]
         raise ValueError("bodyid in neither meshobj map loaded")
@@ -405,25 +444,107 @@ class NeuronComp(NeuronProcessing):
         if len(vertices_a) == 0 or len(vertices_b) == 0:
             return np.empty(0, dtype=np.intp), np.empty(0, dtype=np.intp)
 
-        # Build one spatial index per mesh; each query below searches only the other mesh.
-        tree_a = self.meshtrees1[body_id_a]
-        tree_b = self.meshtrees2[body_id_b]
+        # Query once at the largest threshold of the attached run config sweep
+        # (or this threshold when no run config is attached), and reuse the
+        # cached distances for every smaller threshold. One query per neuron
+        # pair replaces one query per (pair, threshold) combination.
+        upper_bound_native = threshold_native
+        if self.RunConfig is not None:
+            sweep_max_native = max(
+                (self.get_native_units(t) for t in self.RunConfig.thresholds_nm),
+                default=threshold_native,
+            )
+            upper_bound_native = max(upper_bound_native, sweep_max_native)
 
-        # For each A vertex, find its nearest B vertex; the distance bound avoids
-        # searching for matches beyond the cutoff (those distances are returned as inf).
-        distance_a, _ = tree_b.query(
-            vertices_a, k=1, distance_upper_bound=threshold_native
+        distance_a, distance_b = self._pairwise_nn_distances(
+            body_id_a, body_id_b, upper_bound_native
         )
 
-        # Repeat in the opposite direction so qualifying vertices from both meshes are kept.
-        distance_b, _ = tree_a.query(
-            vertices_b, k=1, distance_upper_bound=threshold_native
+        # A vertex qualifies when its nearest neighbor is strictly closer than
+        # the threshold. SciPy's distance_upper_bound is exclusive: distances
+        # equal to the query bound are returned as inf, so filtering the
+        # cached distances with a strict "<" reproduces exactly the indices a
+        # per-threshold query at this threshold would return.
+        return (
+            np.flatnonzero(distance_a < threshold_native),
+            np.flatnonzero(distance_b < threshold_native),
         )
 
-        # A finite nearest-neighbor distance means that vertex found a match within threshold.
-        return np.flatnonzero(np.isfinite(distance_a)), np.flatnonzero(
-            np.isfinite(distance_b)
+    def _pairwise_nn_distances(
+        self,
+        body_id_a: int,
+        body_id_b: int,
+        upper_bound_native: float,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Return cached bidirectional nearest-neighbor distances for one pair.
+
+        Each mesh's vertices are queried once against the other mesh's KDTree
+        with ``distance_upper_bound=upper_bound_native``. Vertices outside the
+        partner's axis-aligned bounding box expanded by the upper bound are
+        skipped: their nearest neighbor is necessarily farther than the bound,
+        so they cannot qualify at any threshold not exceeding it and their
+        distances stay ``inf``. This keeps the query small when two meshes
+        overlap only partially.
+
+        Distances are cached per body-ID pair and reused while a cached query
+        bound covers the requested one, so threshold sweeps share a single
+        query per pair.
+
+        Args:
+            body_id_a: Body ID in ``self.mesh_verts1``.
+            body_id_b: Body ID in ``self.mesh_verts2``.
+            upper_bound_native: Exclusive nearest-neighbor search bound, in
+                mesh-native units. Must be finite and positive.
+
+        Returns:
+            A pair ``(distances_a, distances_b)``. ``distances_a[i]`` is the
+            distance from vertex ``i`` of mesh A to its nearest mesh-B vertex
+            (``inf`` when farther than the bound or outside the cropped
+            region), and symmetrically for ``distances_b``.
+
+        Raises:
+            ValueError: If either mesh has no vertices or the bound is not
+                finite and positive.
+        """
+        cached = self._nn_distance_cache.get((body_id_a, body_id_b))
+        if cached is not None and cached[0] >= upper_bound_native:
+            return cached[1], cached[2]
+
+        vertices_a = self.mesh_verts1[body_id_a]
+        vertices_b = self.mesh_verts2[body_id_b]
+        if len(vertices_a) == 0 or len(vertices_b) == 0:
+            raise ValueError("pairwise queries require both meshes to be non-empty")
+        if not np.isfinite(upper_bound_native) or upper_bound_native <= 0:
+            raise ValueError("query bound must be finite and strictly positive")
+        margin = upper_bound_native
+
+        distances: list[np.ndarray] = []
+        # One entry per direction: query points, the partner tree, partner bounds.
+        directions = (
+            (vertices_a, self.meshtrees2[body_id_b], self.meshbounds2[body_id_b]),
+            (vertices_b, self.meshtrees1[body_id_a], self.meshbounds1[body_id_a]),
         )
+        for query_points, partner_tree, partner_bounds in directions:
+            distances_one = np.full(len(query_points), np.inf)
+            min_b, max_b = partner_bounds
+            # Only points inside the partner's bounding box expanded by the
+            # margin can have a neighbor within the bound; skip the rest.
+            inside = np.all(
+                (query_points >= min_b - margin) & (query_points <= max_b + margin),
+                axis=1,
+            )
+            if inside.any():
+                distances_one[inside] = partner_tree.query(
+                    query_points[inside], k=1, distance_upper_bound=margin
+                )[0].ravel()
+            distances.append(distances_one)
+
+        self._nn_distance_cache[(body_id_a, body_id_b)] = (
+            upper_bound_native,
+            distances[0],
+            distances[1],
+        )
+        return distances[0], distances[1]
 
     def count_contact_vertices_by_voxel(
         self,
@@ -652,6 +773,58 @@ class NeuronComp(NeuronProcessing):
         if batch:
             yield batch
             
+    def _knn_edge_table(
+        self,
+        side: str,
+        body_id: int,
+        full_verts: np.ndarray,
+        tree: Any,
+        k_ring: int,
+        needed_idx: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Return lazily filled per-vertex mean edge lengths and neighbor indices.
+
+        The table covers the whole mesh but is only populated for vertices that
+        have been requested through ``needed_idx``; missing entries are
+        computed with one KDTree query for just those vertices. Concurrent
+        threads may compute the same entry twice, which is harmless because
+        the values are deterministic.
+
+        Args:
+            side: ``"a"`` for ``mesh_verts1`` or ``"b"`` for ``mesh_verts2``.
+            body_id: Body ID of the mesh.
+            full_verts: Vertices of the mesh, shaped ``(n, 3)``.
+            tree: KDTree built from ``full_verts``.
+            k_ring: Number of mesh neighbors used to estimate local spacing.
+            needed_idx: Sorted unique vertex indices that must be available.
+
+        Returns:
+            ``(mean_edge_native, neighbor_indices)`` with shapes ``(n,)`` and
+            ``(n, k)``; rows outside ``needed_idx`` may be unfilled.
+        """
+        # k=1 is the vertex itself (distance 0), so query one extra neighbor.
+        k_query = min(k_ring + 1, len(full_verts))
+        key = (side, body_id, k_query)
+        entry = self._knn_table_cache.get(key)
+        if entry is None:
+            entry = self._knn_table_cache.setdefault(
+                key,
+                (
+                    np.zeros(len(full_verts), dtype=np.float64),
+                    np.zeros((len(full_verts), k_query - 1), dtype=np.int32),
+                    np.zeros(len(full_verts), dtype=bool),
+                ),
+            )
+        mean_edge, nbr_idx, computed = entry
+
+        missing = needed_idx[~computed[needed_idx]]
+        if missing.size:
+            dists, nbr_indices = tree.query(full_verts[missing], k=k_query)
+            mean_edge[missing] = np.asarray(dists[:, 1:], dtype=float).mean(axis=1)
+            nbr_idx[missing] = np.asarray(nbr_indices[:, 1:])
+            computed[missing] = True
+        return mean_edge, nbr_idx
+
     def vertex_span_surface_area(
         self,
         body_id_a: int,
@@ -708,7 +881,7 @@ class NeuronComp(NeuronProcessing):
             ),
         )
 
-        for name, full_verts, tree, idx in specs:
+        for side, (name, full_verts, tree, idx) in zip(("a", "b"), specs):
             idx = np.asarray(idx)
             if idx.ndim != 1 or (
                 idx.size > 0 and not np.issubdtype(idx.dtype, np.integer)
@@ -727,18 +900,16 @@ class NeuronComp(NeuronProcessing):
             contact_mask = np.zeros(len(full_verts), dtype=bool)
             contact_mask[idx] = True
             unique_idx = np.flatnonzero(contact_mask)
-            selected_verts = full_verts[unique_idx]
 
-            # Query k_ring + 1 because k=1 is the vertex itself (distance 0)
-            k_query = min(k_ring + 1, len(full_verts))
-            dists, nbr_indices = tree.query(selected_verts, k=k_query)
-
-            # Drop the self-match column (index 0)
-            nbr_dists = np.asarray(dists[:, 1:], dtype=float)
-            nbr_idx = np.asarray(nbr_indices[:, 1:], dtype=np.intp)
-
-            # Mean local edge length l_i in native units for each contact vertex
-            mean_edge_native = nbr_dists.mean(axis=1)
+            # Mean local edge length and k-ring neighbors depend only on the
+            # mesh, not on the threshold or voxel size, so each vertex is
+            # queried once and reused across the whole sweep.
+            body_id = body_id_a if side == "a" else body_id_b
+            mean_edge_all, nbr_idx_all = self._knn_edge_table(
+                side, body_id, full_verts, tree, k_ring, unique_idx
+            )
+            mean_edge_native = mean_edge_all[unique_idx]
+            nbr_idx = nbr_idx_all[unique_idx].astype(np.intp, copy=False)
 
             # Barycentric dual cell area per vertex: 2 * (sqrt(3)/4) * l_i^2
             dual_areas_native: np.float64 = (np.sqrt(3.0) / 2.0) * np.square(mean_edge_native)
@@ -769,8 +940,15 @@ class NeuronComp(NeuronProcessing):
         vertex-span estimates, one from each neuron, in square nanometers.
 
         Returns:
-            First body ID, second body ID, shared-voxel score, and estimated
-            minimum contact area in nm².
+            A dict with ``body_id_a``, ``body_id_b``, ``threshold_nm`` and
+            ``voxel_size_nm`` plus one entry per requested criterion:
+            ``total_contact_score`` (shared-voxel vertex count, unweighted),
+            ``min_area`` (nm²), ``min_area_frac`` (dimensionless),
+            ``save_adj_vertices_a/b`` (native-unit coordinates),
+            ``mesh_density_a/b`` and ``min_frac_adj`` (dimensionless).
+
+        Raises:
+            ValueError: If ``analysis_criteria`` is empty.
         """
         threshold_native = self.get_native_units(threshold_nm)
         indices_a, indices_b = self.adjacent_vertex_indices(
@@ -779,7 +957,22 @@ class NeuronComp(NeuronProcessing):
         total_contact_score: int = 0
         min_area: np.float64 = np.float64(0)
         if not analysis_criteria: raise ValueError("No valid analysis criteria provided.")
-        res = {}
+        res: dict[str, Any] = {
+            "body_id_a": body_id_a,
+            "body_id_b": body_id_b,
+            "threshold_nm": threshold_nm,
+            "voxel_size_nm": voxel_size_nm,
+        }
+        # Both area criteria use the same per-side vertex-span areas, so compute
+        # them once per pair instead of once per criterion.
+        areas: tuple[np.float64, np.float64] | None = None
+        if (
+            "min_vertex_span_area" in analysis_criteria
+            or "min_vertex_span_area_frac" in analysis_criteria
+        ):
+            areas = self.vertex_span_surface_area(
+                body_id_a, body_id_b, indices_a, indices_b
+            )
         if "shared_voxel_score" in analysis_criteria:
             voxel_min_counts, total_contact_score = self.count_contact_vertices_by_voxel(
                 body_id_a=body_id_a,
@@ -789,13 +982,13 @@ class NeuronComp(NeuronProcessing):
             )
             res.update({"total_contact_score": total_contact_score})
         if "min_vertex_span_area" in analysis_criteria:
-            min_area = min(
-                self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b)
-            )
+            assert areas is not None
+            min_area = min(areas)
             res.update({"min_area": min_area})
         if "min_vertex_span_area_frac" in analysis_criteria:
             # PRECONDITION: WATERTIGHT MESH
-            area_a, area_b = self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b)
+            assert areas is not None
+            area_a, area_b = areas
             total_a, total_b = self.get_meshneuron(body_id_a).trimesh.area*(self.base_res**2), self.get_meshneuron(body_id_b).trimesh.area*(self.base_res**2)
             min_area_frac = min(area_a / total_a, area_b / total_b)
             res.update({"min_area_frac": min_area_frac})

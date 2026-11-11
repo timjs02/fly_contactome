@@ -201,7 +201,7 @@ def test_export_voxel_counts_writes_corner_coordinates_counts_and_total(tmp_path
     )
 
     assert result_path.parent == output_path.parent
-    assert re.fullmatch(rf"counts_\d{{8}}_\d{{6}}_\d{{6}}{suffix}", result_path.name)
+    assert re.fullmatch(rf"counts_\d{{8}}_\d{{6}}{suffix}", result_path.name)
     assert result_path.is_file()
     with result_path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle, delimiter=delimiter))
@@ -243,7 +243,7 @@ def test_export_voxel_counts_writes_summary_for_empty_mapping(tmp_path):
         voxel_size=100.0,
     )
 
-    assert re.fullmatch(r"empty_\d{8}_\d{6}_\d{6}\.csv", result_path.name)
+    assert re.fullmatch(r"empty_\d{8}_\d{6}\.csv", result_path.name)
     with result_path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     assert [row["record_type"] for row in rows] == ["summary"]
@@ -297,7 +297,7 @@ def test_plot_3d_points_interactive_saves_labeled_plotly_html(tmp_path):
     )
 
     output_path = next(requested_path.parent.glob("points_*.html"))
-    assert re.fullmatch(r"points_\d{8}_\d{6}_\d{6}\.html", output_path.name)
+    assert re.fullmatch(r"points_\d{8}_\d{6}\.html", output_path.name)
     assert output_path.is_file()
     html = output_path.read_text(encoding="utf-8")
     assert "<html" in html.lower()
@@ -409,7 +409,7 @@ def test_visualize_contact_results_reruns_detection_and_deduplicates_area_rows(
     assert "Contact faces A (1)" in html
     assert "Detected vertices B (3)" in html
     assert "Fully selected face area" in html
-    assert "mean 0.500 nm\\u00b2" in html
+    assert "mean 0.500 nm²" in html
     expected_area_label = (
         "CSV minimum contact area"
         if area_column == "min_contact_area"

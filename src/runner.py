@@ -127,6 +127,7 @@ def run_analysis(
         meshdir1=resolved_dir_a,
         meshdir2=resolved_dir_b,
         base_res=data_config_a.nm_per_native_unit,
+        run_conf=run_config,
     )
     mesh_ids_a = sorted(comparison.meshpaths1)
     mesh_ids_b = sorted(comparison.meshpaths2)
@@ -172,6 +173,9 @@ def run_analysis(
             ):
                 candidate_count += len(batch)
                 # Bound outstanding futures so large mesh sets do not allocate one task per pair.
+                # Map each future to its own pair and voxel size: the loop
+                # variables alone would mislabel every record except the last
+                # pair of the batch once futures complete out of order.
                 futures = {
                     pool.submit(
                         comparison.compare_pair_in_memory,
@@ -179,18 +183,21 @@ def run_analysis(
                         body_id_b,
                         threshold_nm,
                         voxel_size_nm,
-                        # TODO integrate analysis criteria into runner workflow
-                    ): voxel_size_nm
+                        run_config.analysis_criteria,
+                    ): (body_id_a, body_id_b, voxel_size_nm)
                     for body_id_a, body_id_b in batch
                     for voxel_size_nm in run_config.voxel_size_nm
                 }
                 for future in as_completed(futures):
-                    body_id_a, body_id_b, voxel_score, min_contact_area = future.result()
+                    body_id_a, body_id_b, voxel_size_nm = futures[future]
+                    result = future.result()
+                    voxel_score = result.get("total_contact_score", 0)
+                    min_contact_area = result.get("min_area", 0.0)
                     if voxel_score > 0 or min_contact_area > 0:
                         contacts_at_threshold += 1
                         all_contact_records.append(
                             {
-                                "voxel_size_nm": futures[future],
+                                "voxel_size_nm": voxel_size_nm,
                                 "threshold_nm": threshold_nm,
                                 "body_id_a": body_id_a,
                                 "body_id_b": body_id_b,

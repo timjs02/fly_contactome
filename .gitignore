@@ -12,3 +12,4 @@ serverconfig.txt
 pyrefly.toml
 data/run2.0/Mi1_comp/*.csv
 auth.txt
+.DS_Store

@@ -253,10 +253,14 @@ def parse_runner_config(
     else:
         output_dir = arguments.output_dir
 
+    # The local OBJ pipeline writes the shared-voxel score and vertex-span area
+    # to its CSVs; mesh-object criteria need neuprint-mode runs, so the CLI
+    # requests the two locally available metrics explicitly.
     run_config = RunConfig(
         thresholds_nm=thresholds_nm,
         voxel_size_nm=voxel_sizes_nm,
         workers=arguments.workers,
+        analysis_criteria=["shared_voxel_score", "min_vertex_span_area"],
         output_dir=output_dir,
     )
     visualization_config = VisualizationConfig(
