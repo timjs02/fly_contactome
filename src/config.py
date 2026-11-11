@@ -53,7 +53,7 @@ class DataConfig:
     def __init__(
         self,
         mesh_dir: str | Path,
-        nm_per_native_unit: float = 8,
+        nm_per_native_unit: Real = 8,
         annotation_path: str | Path | None = None,
     ) -> None:
         # Keep the mesh source and the conversion scale together so later stages
@@ -101,7 +101,7 @@ class RunConfig:
         thresholds_nm: tuple[float, ...] | list[float],
         voxel_size_nm: tuple[float, ...] | list[float],
         workers: int = cpu_count() or 1,
-        analysis_criteria: list[str] = ["shared_voxel_score", "min_vertex_span_area"],
+        analysis_criteria: list[str] = ["min_frac_adj_verts", "shared_voxel_score", "min_vertex_span_area", "min_vertex_span_area_frac", "save_adj_vertices", "mesh_density"],
         output_dir: str | Path = Path("data/results"),
     ) -> None:
         # The sweep order matters for reporting, so the CLI input is normalized
