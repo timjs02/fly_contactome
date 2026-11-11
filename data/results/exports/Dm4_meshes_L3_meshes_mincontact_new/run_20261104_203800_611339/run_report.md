@@ -9,7 +9,7 @@
 - **Mesh directory 1:** `data/meshes/Dm4_meshes` (99 meshes)
 - **Mesh directory 2:** `data/meshes/L3_meshes` (1,772 meshes)
 
-## Run settings
+## Run settings		
 
 - **Thresholds:** 25, 50, 75, 100 nm
 - **Voxel sizes:** 200, 400 nm
