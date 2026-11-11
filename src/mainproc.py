@@ -776,8 +776,7 @@ class NeuronComp(NeuronProcessing):
         indices_a, indices_b = self.adjacent_vertex_indices(
             body_id_a, body_id_b, threshold_native
         )
-        total_contact_score: int = 0
-        min_area: np.float64 = np.float64(0)
+        
         if not analysis_criteria: raise ValueError("No valid analysis criteria provided.")
         res = {}
         if "shared_voxel_score" in analysis_criteria:
@@ -789,28 +788,41 @@ class NeuronComp(NeuronProcessing):
             )
             res.update({"total_contact_score": total_contact_score})
         if "min_vertex_span_area" in analysis_criteria:
-            min_area = min(
-                self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b)
-            )
-            res.update({"min_area": min_area})
+            a = self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b)
+            res.update({"min_area": min(a)})
+            res.update({"area_a": a[0]})
+            res.update({"area_b": a[1]})
+            
         if "min_vertex_span_area_frac" in analysis_criteria:
             # PRECONDITION: WATERTIGHT MESH
             area_a, area_b = self.vertex_span_surface_area(body_id_a, body_id_b, indices_a, indices_b)
             total_a, total_b = self.get_meshneuron(body_id_a).trimesh.area*(self.base_res**2), self.get_meshneuron(body_id_b).trimesh.area*(self.base_res**2)
-            min_area_frac = min(area_a / total_a, area_b / total_b)
+            a_frac = area_a / total_a
+            b_frac = area_b / total_b
+            min_area_frac = min(a_frac, b_frac)
             res.update({"min_area_frac": min_area_frac})
-        if "save_adj_vertices" in analysis_criteria:
-            res.update({"save_adj_vertices_a": self.mesh_verts1[body_id_a][indices_a]})
-            res.update({"save_adj_vertices_b": self.mesh_verts2[body_id_b][indices_b]})
-        if "mesh_density" in analysis_criteria:
-            # PRECONDITION: WATERTIGHT MESH
-            dens_a = self.id_meshobj_map_a[body_id_a].trimesh.density
-            dens_b = self.id_meshobj_map_b[body_id_b].trimesh.density
-            res.update({"mesh_density_a": dens_a, "mesh_density_b": dens_b})
+            res.update({"area_frac_a": a_frac})
+            res.update({"area_frac_b": b_frac})  
+            
         if "min_frac_adj_verts" in analysis_criteria:
             frac_adj_a = len(indices_a) / len(self.mesh_verts1[body_id_a]) if len(self.mesh_verts1[body_id_a]) > 0 else 0
             frac_adj_b = len(indices_b) / len(self.mesh_verts2[body_id_b]) if len(self.mesh_verts2[body_id_b]) > 0 else 0
             min_frac_adj = min(frac_adj_a, frac_adj_b)
             res.update({"min_frac_adj": min_frac_adj})
+            res.update({"frac_adj_a": frac_adj_a})
+            res.update({"frac_adj_b": frac_adj_b})
+            
+        
+            
+        if "save_adj_vertices" in analysis_criteria:
+            res.update({"save_adj_vertices_a": self.mesh_verts1[body_id_a][indices_a]})
+            res.update({"save_adj_vertices_b": self.mesh_verts2[body_id_b][indices_b]})
+            
+        if "mesh_density" in analysis_criteria:
+            # PRECONDITION: WATERTIGHT MESH
+            dens_a = self.id_meshobj_map_a[body_id_a].trimesh.density
+            dens_b = self.id_meshobj_map_b[body_id_b].trimesh.density
+            res.update({"mesh_density_a": dens_a, "mesh_density_b": dens_b})
+        
         
         return res
