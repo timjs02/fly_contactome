@@ -33,7 +33,7 @@ def _timestamped_path(path: str | Path) -> Path:
 		to the stem.
 	"""
 	path = Path(path)
-	timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+	timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 	return path.with_name(f"{path.stem}_{timestamp}{path.suffix}")
 
 def _voxel_wireframe_geometry(

@@ -177,8 +177,9 @@ def run_analysis(
                         comparison.compare_pair_in_memory,
                         body_id_a,
                         body_id_b,
-                        threshold_native,
+                        threshold_nm,
                         voxel_size_nm,
+                        # TODO integrate analysis criteria into runner workflow
                     ): voxel_size_nm
                     for body_id_a, body_id_b in batch
                     for voxel_size_nm in run_config.voxel_size_nm
