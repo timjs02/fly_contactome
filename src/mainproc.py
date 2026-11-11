@@ -1,3 +1,5 @@
+from navis import TreeNeuron
+import navis
 from numpy import ndarray
 from typing import Any, Optional
 from collections.abc import Mapping
@@ -182,6 +184,7 @@ class NeuronComp(NeuronProcessing):
             ValueError: If a provided directory has no numeric-ID OBJ meshes.
         """
         self.base_res = base_res
+        self.same_type = same_type
         self.mesh_verts1: dict[int, np.ndarray]
         self.mesh_verts2: dict[int, np.ndarray]
         self.RunConfig = run_conf
@@ -812,8 +815,6 @@ class NeuronComp(NeuronProcessing):
             res.update({"frac_adj_a": frac_adj_a})
             res.update({"frac_adj_b": frac_adj_b})
             
-        
-            
         if "save_adj_vertices" in analysis_criteria:
             res.update({"save_adj_vertices_a": self.mesh_verts1[body_id_a][indices_a]})
             res.update({"save_adj_vertices_b": self.mesh_verts2[body_id_b][indices_b]})
@@ -826,3 +827,56 @@ class NeuronComp(NeuronProcessing):
         
         
         return res
+
+class bushesamongtrees(NeuronComp):
+    
+    def __init__(self, dm4_list: str = "a", *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # dm4_list needed for calculation 
+        if self.same_type:
+            tree_map = {bid: self.mesh2treeneuron(bid) for bid in self.id_meshobj_map_a}
+        else:
+            if dm4_list=="a":
+                tree_map = {bid: self.mesh2treeneuron(bid) for bid in self.id_meshobj_map_a}
+            elif dm4_list=="b":
+                tree_map = {bid: self.mesh2treeneuron(bid) for bid in self.id_meshobj_map_b}
+    
+    def mesh2treeneuron(self, bodyid: int):
+        """Generate tree neuron from mesh
+        Note:
+            TODO:
+                # 1. Use exact wavefront distance rather than vertex topological hops
+                # Reduce step_size to match your terminal branch scale (e.g., in nanometers)
+                skel_exact = navis.skeletonize(mesh, method='wavefront_exact', step_size=100)
+
+                # 2. Alternatively, switch to TEASAR which preserves fine distal tips, but slower!
+                skel_teasar = navis.skeletonize(mesh, method='teasar')
+        Args:
+            bodyid (int): _description_
+
+        Returns:
+            _type_: _description_
+        """
+        mesh = self.get_meshneuron(bodyid)
+        skel = mesh.skeletonize(
+            method="wavefront_exact", 
+            fix_mesh=False, 
+            shave=False, 
+            heal=False, 
+            connectors=True
+            )
+        soma_node = skel.snap(mesh.soma_pos, to="nodes")[0]
+        skel.reroot(soma_node, inplace=True)
+        return skel
+    
+    def get_bush_verts(self, bodyid: int):
+        skel = self.tree_map[bodyid]
+        skel_with_strahler = navis.prune_by_strahler(to_prune=slice(0, [1, 2]), reroot_some=True)
+        # TODO: find strahler index of Dm4 example neuron to filter 
+        
+        
+        
+        
+        
+        
+        
