@@ -944,7 +944,7 @@ async def fetch_via_sftp(
     return downloads
 
 # TODO: examine differences between lod=0 and previously used meshes (local and online)
-def fetch_via_neuprint(c: Client, nl: list[int]) -> NeuronList:
+def fetch_mesh_via_neuprint(c: Client, nl: list[int]) -> NeuronList:
     """Fetch neurons via neuprint interface "online", requres pre-init neuprint client with loaded api-token and pre-selected dataset
 
     Args:
