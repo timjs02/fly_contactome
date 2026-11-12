@@ -30,20 +30,6 @@ def get_unicol_labels(path: Path) -> list[str]:
     
 """
 
-def get_neuprint_client(dataset:str, tokenfilepath: str) -> Client:
-    """Create a Neuprint client for the hemibrain:v1.2.1 dataset.
-
-    Returns:
-        A ``NeuprintClient`` instance with the server, dataset, and token set.
-    """
-    with open(tokenfilepath, "r") as f:
-        token = f.read().strip()
-    return Client(
-        server="neuprint.janelia.org",
-        dataset=dataset,
-        token=token,
-    )
-
 def build_runner_argument_parser() -> argparse.ArgumentParser:
     """Create the argument parser for local mesh comparison and visualization.
 
@@ -283,11 +269,11 @@ def parse_runner_config(
     )
     return data_config_a, data_config_b, run_config, visualization_config
 
-def get_neuprint_client(ds: str, tok_path: str) -> Client:
+def get_neuprint_client(tok_path: str, ds: str = "male-cns:v1.0") -> Client:
     """Create a neuprint client for the given dataset and token file.
 
     Args:
-        ds: Dataset name (e.g., "hemibrain:v1.2.1").
+        ds: Dataset name (e.g., "male-cns:v1.0").
         tok_path: Path to a text file containing the neuprint API token.
 
     Returns:
