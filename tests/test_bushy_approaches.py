@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import navis
 import numpy as np
 import pandas as pd
 
-from src import (
-    bushy_approach_density,
-    bushy_approach_depth,
-    bushy_approach_geodesic,
-)
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SRC_DIRECTORY = PROJECT_ROOT / "src"
+if str(SRC_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(SRC_DIRECTORY))
+
+from mainproc import bushesamongtrees
 
 
 def test_geodesic_approach_returns_filtered_nodes_and_diagnostics(
@@ -40,7 +43,7 @@ def test_geodesic_approach_returns_filtered_nodes_and_diagnostics(
     )
 
     geo_dists, tuft_node_ids, tufts_only = (
-        bushy_approach_geodesic.isolate_by_geodesic(
+        bushesamongtrees.isolate_by_geodesic(
             neuron,
             np.array([1, 3]),
             voxel_size_nm=1.0,
@@ -73,7 +76,7 @@ def test_density_approach_returns_local_counts_and_selected_nodes(monkeypatch) -
     )
 
     tufts_only, tuft_node_ids, node_counts, branch_counts = (
-        bushy_approach_density.isolate_by_spatial_density(
+        bushesamongtrees.isolate_by_spatial_density(
             neuron,
             voxel_size_nm=1.0,
             sphere_radius_nm=1.0,
@@ -112,7 +115,7 @@ def test_depth_approach_filters_noise_and_snaps_retained_connectors() -> None:
         }
     )
 
-    connectors = bushy_approach_depth.cluster_connectors_by_depth(
+    connectors = bushesamongtrees.cluster_connectors_by_depth(
         neuron,
         synapses,
         {key: spline},
@@ -152,7 +155,7 @@ def test_spline_cylinder_approach_returns_nodes_inside_column_tubes(
         lambda source, node_ids: list(node_ids),
     )
 
-    tuft = bushy_approach_depth.select_nodes_with_spline_cylinders(
+    tuft = bushesamongtrees.select_nodes_with_spline_cylinders(
         neuron,
         spline_dict,
         [first_key, second_key],
@@ -160,3 +163,106 @@ def test_spline_cylinder_approach_returns_nodes_inside_column_tubes(
     )
 
     assert set(tuft) == {10, 11}
+
+
+def test_column_extraction_retains_overlaps_uncertainty_and_vertex_counts(
+    monkeypatch,
+) -> None:
+    node_coords = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [2.0, 5.0, 0.0],
+            [3.0, 10.0, 0.0],
+            [4.0, 10.0, 0.0],
+            [100.0, 100.0, 0.0],
+        ]
+    )
+    neuron = SimpleNamespace(
+        nodes=pd.DataFrame(
+            {
+                "node_id": [10, 11, 12, 13, 14, 15],
+                "parent_id": [-1, 10, 11, 12, 13, 14],
+                "x": node_coords[:, 0],
+                "y": node_coords[:, 1],
+                "z": node_coords[:, 2],
+            }
+        )
+    )
+    first_key = (1, 2, "R")
+    second_key = (1, 3, "R")
+    synapses = pd.DataFrame(
+        {
+            "hex1": [1, 1],
+            "hex2": [2, 3],
+            "hemi": ["R", "R"],
+            "node_id": [10, 14],
+        }
+    )
+    spline_dict = {
+        first_key: np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]]),
+        second_key: np.array([[2.0, 10.0, 0.0], [4.0, 10.0, 0.0]]),
+    }
+    mesh = SimpleNamespace(
+        vertices=node_coords.copy(),
+        faces=np.array([[0, 1, 2], [2, 3, 4], [0, 4, 5]], dtype=np.int32),
+        id=16333,
+        name="Dm4",
+        units="1 nm",
+    )
+    monkeypatch.setattr(
+        navis,
+        "subset_neuron",
+        lambda source, node_ids, inplace=False: SimpleNamespace(
+            selected_node_ids=np.asarray(node_ids)
+        ),
+    )
+    monkeypatch.setattr(
+        navis,
+        "MeshNeuron",
+        lambda geometry, **kwargs: SimpleNamespace(
+            vertices=geometry[0],
+            faces=geometry[1],
+            **kwargs,
+        ),
+    )
+
+    result = bushesamongtrees.extract_bushes_by_column(
+        neuron,
+        mesh,
+        synapses,
+        spline_dict,
+        [first_key, second_key],
+        voxel_size_nm=1.0,
+        max_spline_distance_nm=6.0,
+        max_graph_distance_nm=20.0,
+        max_mesh_skeleton_distance_nm=2.0,
+        ambiguity_margin_nm=1.0,
+    )
+
+    first_tree, first_mesh = result.bushes_by_column[first_key]
+    second_tree, second_mesh = result.bushes_by_column[second_key]
+    assert 12 in first_tree.selected_node_ids
+    assert 12 in second_tree.selected_node_ids
+    assert set(result.uncertain_node_ids) == {12, 15}
+    assert first_mesh.faces.shape == (1, 3)
+    assert second_mesh.faces.shape == (1, 3)
+    assert result.uncertain_mesh is not None
+    assert result.uncertain_face_count == 1
+    assert result.source_vertex_count == 6
+    assert result.unique_bush_vertex_count == 5
+
+    diagnostics = result.mesh_diagnostics.set_index("column_key")
+    first_diagnostics = diagnostics.loc[
+        [key == first_key for key in diagnostics.index]
+    ]
+    second_diagnostics = diagnostics.loc[
+        [key == second_key for key in diagnostics.index]
+    ]
+    assert first_diagnostics["retained_vertex_count"].iloc[0] == 3
+    assert first_diagnostics["discarded_vertex_count"].iloc[0] == 3
+    assert second_diagnostics["retained_vertex_count"].iloc[0] == 3
+    assert second_diagnostics["discarded_vertex_count"].iloc[0] == 3
+    node_12 = result.node_diagnostics.set_index("node_id").loc[12]
+    assert node_12["status"] == "ambiguous"
+    assert set(node_12["candidate_columns"]) == {first_key, second_key}
