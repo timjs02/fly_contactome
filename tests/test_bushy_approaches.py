@@ -13,7 +13,7 @@ SRC_DIRECTORY = PROJECT_ROOT / "src"
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-from mainproc import bushesamongtrees
+from mainproc import oldbushes
 
 
 def test_geodesic_approach_returns_filtered_nodes_and_diagnostics(
@@ -43,7 +43,7 @@ def test_geodesic_approach_returns_filtered_nodes_and_diagnostics(
     )
 
     geo_dists, tuft_node_ids, tufts_only = (
-        bushesamongtrees.isolate_by_geodesic(
+        oldbushes.isolate_by_geodesic(
             neuron,
             np.array([1, 3]),
             voxel_size_nm=1.0,
@@ -76,7 +76,7 @@ def test_density_approach_returns_local_counts_and_selected_nodes(monkeypatch) -
     )
 
     tufts_only, tuft_node_ids, node_counts, branch_counts = (
-        bushesamongtrees.isolate_by_spatial_density(
+        oldbushes.isolate_by_spatial_density(
             neuron,
             voxel_size_nm=1.0,
             sphere_radius_nm=1.0,
@@ -115,7 +115,7 @@ def test_depth_approach_filters_noise_and_snaps_retained_connectors() -> None:
         }
     )
 
-    connectors = bushesamongtrees.cluster_connectors_by_depth(
+    connectors = oldbushes.cluster_connectors_by_depth(
         neuron,
         synapses,
         {key: spline},
@@ -155,7 +155,7 @@ def test_spline_cylinder_approach_returns_nodes_inside_column_tubes(
         lambda source, node_ids: list(node_ids),
     )
 
-    tuft = bushesamongtrees.select_nodes_with_spline_cylinders(
+    tuft = oldbushes.select_nodes_with_spline_cylinders(
         neuron,
         spline_dict,
         [first_key, second_key],
@@ -227,7 +227,7 @@ def test_column_extraction_retains_overlaps_uncertainty_and_vertex_counts(
         ),
     )
 
-    result = bushesamongtrees.extract_bushes_by_column(
+    result = oldbushes.extract_bushes_by_column(
         neuron,
         mesh,
         synapses,
