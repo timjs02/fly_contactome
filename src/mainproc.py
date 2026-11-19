@@ -173,6 +173,20 @@ class bushesamongtrees:
 
     ColumnKey = tuple[object, object, str]
     SplineMap = Mapping[ColumnKey, np.ndarray]
+    MeshMap = Mapping[int, MeshNeuron]
+
+    def __init__(self, mesh_map: MeshMap, spline_map: SplineMap) -> None:
+        """Store loaded meshes by body ID and splines by column key."""
+        if not isinstance(mesh_map, Mapping):
+            raise TypeError("mesh_map must be a mapping of body IDs to meshes")
+        if not isinstance(spline_map, Mapping):
+            raise TypeError("spline_map must be a mapping of column keys to splines")
+
+        self.mesh_map: dict[int, MeshNeuron] = dict(mesh_map)
+        self.spline_map: dict[tuple[object, object, str], np.ndarray] = dict(
+            spline_map
+        )
+        self.local_splines: dict[tuple[object, object, str], np.ndarray] = {}
 
     @staticmethod
     def parallel_map(
@@ -201,15 +215,15 @@ class bushesamongtrees:
         spline_map: SplineMap,
         neuron: MeshNeuron,
         *,
-        padding_nm: float = 0.0,
+        padding_nm: float = 2000.0,
         voxel_size_nm: float = 8.0,
     ) -> dict[tuple[object, object, str], np.ndarray]:
-        """Return splines whose polylines intersect the neuron's bounding box.
+        """Return splines with sampled points near a mesh vertex.
 
-        The axis-aligned box is computed from the neuron vertices. Box faces
-        count as intersections. ``padding_nm`` expands the box on every side;
-        it is converted to native coordinate units using ``voxel_size_nm``.
-        Returned spline coordinates are unchanged.
+        A spline is selected when any sampled point is within ``padding_nm``
+        of any mesh vertex. Distances use native coordinates, so the padding
+        is converted from nanometres using ``voxel_size_nm``. The threshold is
+        inclusive; zero padding selects exact point coincidences only.
         """
         if not math.isfinite(padding_nm) or padding_nm < 0:
             raise ValueError("padding_nm must be a finite non-negative number")
@@ -225,11 +239,8 @@ class bushesamongtrees:
         ):
             raise ValueError("neuron.vertices must be a finite, non-empty (N, 3) array")
 
-        bounds_min = vertices.min(axis=0)
-        bounds_max = vertices.max(axis=0)
         padding_native = padding_nm / voxel_size_nm
-        bounds_min -= padding_native
-        bounds_max += padding_native
+        vertex_tree = KDTree(vertices)
         selected: dict[tuple[object, object, str], np.ndarray] = {}
 
         for key, spline in spline_map.items():
@@ -244,47 +255,38 @@ class bushesamongtrees:
                     f"Spline {key!r} must be a finite array with shape (N, 3), N >= 2"
                 )
 
-            starts = points[:-1]
-            directions = points[1:] - starts
-            entry = np.zeros(len(directions), dtype=float)
-            exit = np.ones(len(directions), dtype=float)
-            intersects = np.ones(len(directions), dtype=bool)
-
-            for axis in range(3):
-                direction = directions[:, axis]
-                parallel = direction == 0
-                inside_slab = (
-                    (starts[:, axis] >= bounds_min[axis])
-                    & (starts[:, axis] <= bounds_max[axis])
-                )
-                intersects &= ~parallel | inside_slab
-
-                first_t = np.full(len(direction), -np.inf, dtype=float)
-                second_t = np.full(len(direction), np.inf, dtype=float)
-                np.divide(
-                    bounds_min[axis] - starts[:, axis],
-                    direction,
-                    out=first_t,
-                    where=~parallel,
-                )
-                np.divide(
-                    bounds_max[axis] - starts[:, axis],
-                    direction,
-                    out=second_t,
-                    where=~parallel,
-                )
-                entry = np.maximum(entry, np.minimum(first_t, second_t))
-                exit = np.minimum(exit, np.maximum(first_t, second_t))
-
-            if np.any(intersects & (entry <= exit)):
+            nearest_distances, _ = vertex_tree.query(points)
+            if np.any(nearest_distances <= padding_native):
                 selected[key] = points
 
         return selected
 
-    @staticmethod
+    def set_selected_splines(self, splines: SplineMap):
+        self.local_splines = splines
+
+    def iter_spline_projections(
+        self,
+        body_id: int,
+        *,
+        voxel_size_nm: float = 8.0,
+    ) -> Iterator[tuple[ColumnKey, pd.DataFrame]]:
+        """Yield each nearby spline's vertex projection for one mesh on demand."""
+        try:
+            neuron = self.mesh_map[body_id]
+        except KeyError as error:
+            raise KeyError(f"No mesh loaded for body ID {body_id}") from error
+
+        for column_key, spline_points in self.local_splines.items():
+            yield column_key, self.snap_vertices_to_spline(
+                spline_points,
+                neuron,
+                voxel_size_nm=voxel_size_nm,
+            )
+
     def snap_vertices_to_spline(
-        spline_points: np.ndarray,
-        neuron: MeshNeuron,
+        self,
+        spline_key: ColumnKey,
+        body_id: int,
         voxel_size_nm: float = 8,
     ) -> pd.DataFrame:
         """Project every mesh vertex to the closest point on a spline polyline.
@@ -294,7 +296,8 @@ class bushesamongtrees:
         columns remain in native coordinate units; distances and arclength are
         reported in nanometres.
         """
-        spline_points = np.asarray(spline_points, dtype=float)
+        spline_points = np.asarray(self.local_splines[spline_key], dtype=float)
+        neuron = self.mesh_map[body_id]
         vertices = np.asarray(neuron.vertices, dtype=float)
         
         # validation
