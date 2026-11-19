@@ -1,13 +1,18 @@
-from typing import Any, Optional
+from typing import Any, Optional, TypeVar
 import logging
 from pathlib import Path
-from collections.abc import Iterator, Sequence, Mapping
+from collections.abc import Callable, Iterable, Iterator, Sequence, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from itertools import combinations, product
+from os import cpu_count
 
-from scipy.spatial import cKDTree
+import matplotlib.pyplot as plt
+
+from scipy.spatial import KDTree
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
+from scipy.interpolate import splprep, splev
 from sklearn.cluster import DBSCAN
 from sklearn.neighbors import KernelDensity
 import math
@@ -23,6 +28,9 @@ import preproc
 from preproc import RunConfig
 
 logging.basicConfig(level=logging.INFO)
+
+_ParallelItem = TypeVar("_ParallelItem")
+_ParallelResult = TypeVar("_ParallelResult")
 
 """@dataclass(frozen=False)
 class Neuron:
@@ -98,6 +106,56 @@ class AliasingResult:
     all_pairs_matrix: pd.DataFrame
     per_column_summary: pd.DataFrame
 
+def build_splines(df_pins: pd.DataFrame):
+    """Build splines from neuprint column pin query result dataframe.
+
+    Args:
+        pin_dataframe (pd.DataFrame): DataFrame containing the column pin data
+
+    Returns:
+        _type_: _description_
+    """
+    # Build piecewise linear (k=1) splines for ALL columns to define the global grid
+    spline_dict = {}
+    single_pin_cols = []
+
+    for (hex1, hex2, hemi), group in df_pins.groupby(['hex1', 'hex2', 'hemi']):
+        pts = group.sort_values('depth')[['x', 'y', 'z']].values
+        if len(pts) >= 2:
+            # k=1 ensures strict linear dot-to-dot connection (no smoothing)
+            tck, _ = splprep(pts.T, s=0, k=1)
+            u_fine = np.linspace(0, 1, 1000)
+            spline_dict[(hex1, hex2, hemi)] = np.array(splev(u_fine, tck)).T
+        elif len(pts) == 1:
+            single_pin_cols.append(((hex1, hex2, hemi), pts[0]))
+    
+    assert spline_dict
+    
+    # 2. Extrude 1-pin columns based on the multi-pin neighborhood
+    if single_pin_cols and spline_dict:
+        all_spline_pts = []
+        spline_keys = []
+        for k, pts in spline_dict.items():
+            all_spline_pts.extend(pts)
+            spline_keys.extend([k] * len(pts))
+            
+        ref_tree = KDTree(all_spline_pts)
+
+        for (hex1, hex2, hemi), pt in single_pin_cols:
+            _, idx = ref_tree.query(pt)
+            nearest_col_key = spline_keys[idx]
+            neighbor_pts = spline_dict[nearest_col_key]
+
+            axis_vec = neighbor_pts[-1] - neighbor_pts[0]
+            half_span = np.linalg.norm(axis_vec) / 2.0
+            unit_axis = axis_vec / np.linalg.norm(axis_vec)
+
+            t = np.linspace(-half_span, half_span, 1000)[:, None]
+            spline_dict[(hex1, hex2, hemi)] = pt + t * unit_axis
+            
+    print(f"{len(spline_dict)} column pin arrays")
+    print(f"Single pin arrays {single_pin_cols}")
+    return spline_dict
 
 class bushesamongtrees:
     """
@@ -117,10 +175,117 @@ class bushesamongtrees:
     SplineMap = Mapping[ColumnKey, np.ndarray]
 
     @staticmethod
+    def parallel_map(
+        function: Callable[[_ParallelItem], _ParallelResult],
+        items: Iterable[_ParallelItem],
+        max_workers: int | None = None,
+    ) -> list[_ParallelResult]:
+        """Apply ``function`` to each item concurrently, preserving input order.
+
+        By default, the thread count is based on the number of available CPU
+        cores. Exceptions raised by ``function`` are propagated to the caller.
+        """
+        if max_workers is not None and (
+            isinstance(max_workers, bool)
+            or not isinstance(max_workers, int)
+            or max_workers <= 0
+        ):
+            raise ValueError("max_workers must be a positive integer or None")
+
+        worker_count = max_workers if max_workers is not None else (cpu_count() or 1)
+        with ThreadPoolExecutor(max_workers=worker_count) as executor:
+            return list(executor.map(function, items))
+
+    @staticmethod
+    def select_splines_in_neuron_bounds(
+        spline_map: SplineMap,
+        neuron: MeshNeuron,
+        *,
+        padding_nm: float = 0.0,
+        voxel_size_nm: float = 8.0,
+    ) -> dict[tuple[object, object, str], np.ndarray]:
+        """Return splines whose polylines intersect the neuron's bounding box.
+
+        The axis-aligned box is computed from the neuron vertices. Box faces
+        count as intersections. ``padding_nm`` expands the box on every side;
+        it is converted to native coordinate units using ``voxel_size_nm``.
+        Returned spline coordinates are unchanged.
+        """
+        if not math.isfinite(padding_nm) or padding_nm < 0:
+            raise ValueError("padding_nm must be a finite non-negative number")
+        if not math.isfinite(voxel_size_nm) or voxel_size_nm <= 0:
+            raise ValueError("voxel_size_nm must be a finite positive number")
+
+        vertices = np.asarray(neuron.vertices, dtype=float)
+        if (
+            vertices.ndim != 2
+            or vertices.shape[1] != 3
+            or len(vertices) == 0
+            or not np.isfinite(vertices).all()
+        ):
+            raise ValueError("neuron.vertices must be a finite, non-empty (N, 3) array")
+
+        bounds_min = vertices.min(axis=0)
+        bounds_max = vertices.max(axis=0)
+        padding_native = padding_nm / voxel_size_nm
+        bounds_min -= padding_native
+        bounds_max += padding_native
+        selected: dict[tuple[object, object, str], np.ndarray] = {}
+
+        for key, spline in spline_map.items():
+            points = np.asarray(spline, dtype=float)
+            if (
+                points.ndim != 2
+                or points.shape[1] != 3
+                or len(points) < 2
+                or not np.isfinite(points).all()
+            ):
+                raise ValueError(
+                    f"Spline {key!r} must be a finite array with shape (N, 3), N >= 2"
+                )
+
+            starts = points[:-1]
+            directions = points[1:] - starts
+            entry = np.zeros(len(directions), dtype=float)
+            exit = np.ones(len(directions), dtype=float)
+            intersects = np.ones(len(directions), dtype=bool)
+
+            for axis in range(3):
+                direction = directions[:, axis]
+                parallel = direction == 0
+                inside_slab = (
+                    (starts[:, axis] >= bounds_min[axis])
+                    & (starts[:, axis] <= bounds_max[axis])
+                )
+                intersects &= ~parallel | inside_slab
+
+                first_t = np.full(len(direction), -np.inf, dtype=float)
+                second_t = np.full(len(direction), np.inf, dtype=float)
+                np.divide(
+                    bounds_min[axis] - starts[:, axis],
+                    direction,
+                    out=first_t,
+                    where=~parallel,
+                )
+                np.divide(
+                    bounds_max[axis] - starts[:, axis],
+                    direction,
+                    out=second_t,
+                    where=~parallel,
+                )
+                entry = np.maximum(entry, np.minimum(first_t, second_t))
+                exit = np.minimum(exit, np.maximum(first_t, second_t))
+
+            if np.any(intersects & (entry <= exit)):
+                selected[key] = points
+
+        return selected
+
+    @staticmethod
     def snap_vertices_to_spline(
         spline_points: np.ndarray,
         neuron: MeshNeuron,
-        voxel_size_nm: float,
+        voxel_size_nm: float = 8,
     ) -> pd.DataFrame:
         """Project every mesh vertex to the closest point on a spline polyline.
 
@@ -131,6 +296,8 @@ class bushesamongtrees:
         """
         spline_points = np.asarray(spline_points, dtype=float)
         vertices = np.asarray(neuron.vertices, dtype=float)
+        
+        # validation
         if not math.isfinite(voxel_size_nm) or voxel_size_nm <= 0:
             raise ValueError("voxel_size_nm must be a finite positive number")
         if (
@@ -148,12 +315,14 @@ class bushesamongtrees:
         ):
             raise ValueError("neuron.vertices must be a finite, non-empty (N, 3) array")
 
+        # get segment info
         segment_vectors = spline_points[1:] - spline_points[:-1]
         segment_lengths = np.linalg.norm(segment_vectors, axis=1)
         nonzero_segments = segment_lengths > 0
         if not nonzero_segments.any():
             raise ValueError("spline_points must span at least one nonzero segment")
 
+        # get nonzero & noninfinite segment info 
         original_segment_indices = np.flatnonzero(nonzero_segments)
         segment_vectors = segment_vectors[nonzero_segments]
         segment_lengths = segment_lengths[nonzero_segments]
@@ -163,20 +332,24 @@ class bushesamongtrees:
             ([0.0], np.cumsum(np.linalg.norm(np.diff(spline_points, axis=0), axis=1)))
         ) * voxel_size_nm
 
-        # A nearest spline vertex supplies an upper bound on the true distance.
-        # Searching segment midpoints within that bound plus half the longest
-        # segment is guaranteed to include the closest segment.
-        vertex_tree = cKDTree(spline_points)
+        vertex_tree = KDTree(spline_points)
+        
+        # Get nearest spline vertex distance from each vertice as upper bound on the true distance
         nearest_vertex_distances, _ = vertex_tree.query(vertices)
         segment_midpoints = segment_starts + segment_vectors / 2.0
-        segment_tree = cKDTree(segment_midpoints)
+        segment_tree = KDTree(segment_midpoints)
+        
+        # Searching segment midpoints within upper bound plus half the longest
+        # segment is guaranteed to include the closest segment.
         search_radii = nearest_vertex_distances + segment_lengths.max() / 2.0
 
         nearest_points = np.empty_like(vertices)
         radial_distances = np.empty(len(vertices), dtype=float)
         nearest_segment_indices = np.empty(len(vertices), dtype=np.intp)
         fractions = np.empty(len(vertices), dtype=float)
+
         for vertex_index, (vertex, radius) in enumerate(zip(vertices, search_radii)):
+            # Candidates are seg midpoints within search radius from vertices
             candidates = segment_tree.query_ball_point(vertex, radius)
             if not candidates:
                 # The upper-bound argument guarantees at least one candidate.
@@ -185,13 +358,21 @@ class bushesamongtrees:
                 )
             candidate_indices = np.asarray(candidates, dtype=np.intp)
             candidate_vectors = segment_vectors[candidate_indices]
+            # Offset from each candidate segment start to the mesh vertex:
+            # offset = vertex - segment_start.
             offsets = vertex - segment_starts[candidate_indices]
+            # Project the offset onto each segment to obtain a fraction t.
+            # t = dot(vertex - start, segment_vector) / dot(vector, vector)
+            # Clipping to [0, 1] restricts the point to the finite segment:
+            # 0 is the start, 0.5 is the midpoint, and 1 is the end.
             candidate_fractions = np.clip(
                 np.einsum("ij,ij->i", offsets, candidate_vectors)
                 / segment_length_squared[candidate_indices],
                 0.0,
                 1.0,
             )
+            # Convert each fraction t into the projected 3D point:
+            # point = segment_start + t * segment_vector.
             candidate_points = (
                 segment_starts[candidate_indices]
                 + candidate_fractions[:, None] * candidate_vectors
@@ -234,6 +415,7 @@ class bushesamongtrees:
         vertex_projection: pd.DataFrame,
         bin_size_nm: float,
     ) -> tuple[np.ndarray, np.ndarray]:
+        # input validation
         if not math.isfinite(bin_size_nm) or bin_size_nm <= 0:
             raise ValueError("bin_size_nm must be a finite positive number")
         if "arclength_nm" not in vertex_projection:
@@ -243,6 +425,7 @@ class bushesamongtrees:
             raise ValueError("vertex_projection must contain finite arclength values")
         if np.any(positions < 0):
             raise ValueError("arclength_nm values must be non-negative")
+        # bin number =  highest arclength (nm) / bin size (nm)
         bin_count = max(1, int(math.ceil(float(positions.max()) / bin_size_nm)))
         edges = np.arange(bin_count + 1, dtype=float) * bin_size_nm
         counts, _ = np.histogram(positions, bins=edges)
@@ -252,16 +435,29 @@ class bushesamongtrees:
     def plot_1D_spline_distribution(
         vertex_projection: pd.DataFrame,
         *,
-        bin_size_nm: float = 100.0,
+        bins: int = 10,
         kde: bool = False,
         kde_bandwidth_nm: float | None = None,
         ax: Any | None = None,
     ) -> tuple[Any, Any]:
-        """Plot vertex arclength counts with an optional fixed-bandwidth KDE."""
-        import matplotlib.pyplot as plt
+        """Plot vertex arclength density with an optional fixed-bandwidth KDE.
 
+        Matplotlib determines the bin width and edges from ``bins`` and the
+        range of the vertex arclength values.
+        """
         positions = vertex_projection["arclength_nm"].to_numpy(dtype=float)
-        counts, edges = bushesamongtrees._histogram_1d(vertex_projection, bin_size_nm)
+        if (
+            isinstance(bins, bool)
+            or not isinstance(bins, (int, np.integer))
+            or bins <= 0
+        ):
+            raise ValueError("bins must be a positive integer")
+        if "arclength_nm" not in vertex_projection:
+            raise ValueError("vertex_projection must contain 'arclength_nm'")
+        if len(positions) == 0 or not np.isfinite(positions).all():
+            raise ValueError("vertex_projection must contain finite arclength values")
+        if np.any(positions < 0):
+            raise ValueError("arclength_nm values must be non-negative")
         if kde and (
             kde_bandwidth_nm is None
             or not math.isfinite(kde_bandwidth_nm)
@@ -274,8 +470,14 @@ class bushesamongtrees:
             axis = ax
             figure = axis.figure
 
-        axis.hist(positions, bins=edges, density=True, alpha=0.45, label="Vertices")
-        mode_index = int(np.argmax(counts))
+        densities, edges, _ = axis.hist(
+            positions,
+            bins=int(bins),
+            density=True,
+            alpha=0.45,
+            label="Vertices",
+        )
+        mode_index = int(np.argmax(densities))
         mode_s_nm = (edges[mode_index] + edges[mode_index + 1]) / 2.0
         axis.axvline(mode_s_nm, color="tab:red", linestyle="--", label="Histogram mode")
         axis.set_xlabel("Arclength along spline (nm)")
@@ -290,7 +492,7 @@ class bushesamongtrees:
                 label=f"Gaussian KDE (bandwidth={kde_bandwidth_nm:g} nm)",
             )
         axis.legend()
-        axis.set_title(f"Vertex distribution along spline (bin={bin_size_nm:g} nm)")
+        axis.set_title(f"Vertex distribution along spline (bins={int(bins)})")
         return figure, axis
 
     @staticmethod
@@ -1129,7 +1331,7 @@ class oldbushes:
             )
             graph_distances_nm = graph_distances * voxel_size_nm
 
-            spline_tree = cKDTree(spline_points)
+            spline_tree = KDTree(spline_points)
             spline_distances, _ = spline_tree.query(node_coords)
             spline_distances_nm = spline_distances * voxel_size_nm
             candidate_mask = (
@@ -1188,7 +1390,7 @@ class oldbushes:
         node_membership_matrix = np.column_stack(
             [memberships[key] for key in column_keys]
         )
-        vertex_skeleton_distances, nearest_node_indices = cKDTree(
+        vertex_skeleton_distances, nearest_node_indices = KDTree(
             node_coords
         ).query(mesh_vertices)
         vertex_membership_matrix = node_membership_matrix[nearest_node_indices]
@@ -1323,7 +1525,7 @@ class oldbushes:
             column_synapses = synapses[col_mask].copy()
 
             spline_points = spline_dict[(hex1, hex2, hemi)]
-            spline_tree = cKDTree(spline_points)
+            spline_tree = KDTree(spline_points)
             _, nearest_point_indices = spline_tree.query(
                 column_synapses[["x", "y", "z"]].values
             )
@@ -1349,7 +1551,7 @@ class oldbushes:
 
         connectors = pd.concat(valid_core_synapses).reset_index(drop=True)
         nodes = neuron.nodes
-        node_tree = cKDTree(nodes[["x", "y", "z"]].values)
+        node_tree = KDTree(nodes[["x", "y", "z"]].values)
         _, nearest_node_indices = node_tree.query(connectors[["x", "y", "z"]].values)
         
         connectors["node_id"] = nodes.iloc[nearest_node_indices]["node_id"].values
@@ -1392,14 +1594,14 @@ class oldbushes:
             )
 
             if len(other_spline_points) > 0:
-                other_spline_tree = cKDTree(other_spline_points)
+                other_spline_tree = KDTree(other_spline_points)
                 midpoint = spline_points[len(spline_points) // 2]
                 distance_to_neighbor, _ = other_spline_tree.query(midpoint)
                 cylinder_radius = distance_to_neighbor / 2.0
             else:
                 cylinder_radius = fallback_radius_nm / voxel_size_nm
 
-            spline_tree = cKDTree(spline_points)
+            spline_tree = KDTree(spline_points)
             node_distances, _ = spline_tree.query(node_coords)
             valid_nodes = nodes.loc[
                 node_distances <= cylinder_radius,
@@ -1432,7 +1634,7 @@ class oldbushes:
 
         nodes = neuron.nodes
         node_coords = nodes[["x", "y", "z"]].values
-        node_tree = cKDTree(node_coords)
+        node_tree = KDTree(node_coords)
         sphere_radius = sphere_radius_nm / voxel_size_nm
 
         local_node_counts = np.array(
@@ -1443,7 +1645,7 @@ class oldbushes:
         )
 
         branch_coords = nodes.loc[nodes["type"] == "branch", ["x", "y", "z"]].values
-        branch_tree = cKDTree(branch_coords)
+        branch_tree = KDTree(branch_coords)
         local_branch_counts = np.array(
             [
                 len(indices)

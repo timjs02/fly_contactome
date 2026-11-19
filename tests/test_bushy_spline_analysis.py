@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import navis
 import numpy as np
 import pandas as pd
+import mainproc
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIRECTORY = PROJECT_ROOT / "src"
@@ -28,6 +29,38 @@ def _projection(arclengths: list[float]) -> pd.DataFrame:
             "arclength_nm": arclengths,
         }
     )
+
+
+def test_parallel_map_preserves_input_order_and_uses_cpu_count_by_default(
+    monkeypatch,
+) -> None:
+    captured_worker_counts = []
+
+    class InlineExecutor:
+        def __init__(self, max_workers: int) -> None:
+            captured_worker_counts.append(max_workers)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback) -> None:
+            return None
+
+        def map(self, function, items):
+            return map(function, items)
+
+    monkeypatch.setattr(mainproc, "cpu_count", lambda: 3)
+    monkeypatch.setattr(mainproc, "ThreadPoolExecutor", InlineExecutor)
+
+    results = bushesamongtrees.parallel_map(lambda value: value * 2, [3, 1, 2])
+
+    assert results == [6, 2, 4]
+    assert captured_worker_counts == [3]
+
+
+def test_parallel_map_rejects_non_positive_worker_count() -> None:
+    with np.testing.assert_raises_regex(ValueError, "max_workers"):
+        bushesamongtrees.parallel_map(lambda value: value, [1], max_workers=0)
 
 
 def test_snap_vertices_uses_continuous_segment_projection() -> None:
@@ -66,6 +99,66 @@ def test_snap_vertices_handles_repeated_spline_points() -> None:
     assert projected.loc[0, "segment_index"] == 1
     assert projected.loc[0, "arclength_nm"] == 5.0
     assert projected.loc[0, "radial_distance_nm"] == 1.0
+
+
+def test_select_splines_in_neuron_bounds_includes_intersections_only() -> None:
+    neuron = SimpleNamespace(
+        vertices=np.array(
+            [
+                [0.0, 0.0, 0.0],
+                [1.0, 1.0, 1.0],
+            ]
+        )
+    )
+    splines = {
+        (0, 0, "R"): np.array([[-1.0, 0.5, 0.5], [2.0, 0.5, 0.5]]),
+        (1, 0, "R"): np.array([[-1.0, 0.9, 0.5], [0.9, 2.0, 0.5]]),
+        (2, 0, "R"): np.array([[1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]),
+    }
+
+    selected = bushesamongtrees.select_splines_in_neuron_bounds(splines, neuron)
+
+    assert list(selected) == [(0, 0, "R"), (2, 0, "R")]
+    assert selected[(0, 0, "R")] is splines[(0, 0, "R")]
+
+
+def test_select_splines_in_neuron_bounds_converts_padding_to_native_units() -> None:
+    neuron = SimpleNamespace(
+        vertices=np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])
+    )
+    splines = {
+        (0, 0, "R"): np.array([[1.25, 0.5, 0.5], [2.0, 0.5, 0.5]]),
+    }
+
+    selected = bushesamongtrees.select_splines_in_neuron_bounds(
+        splines,
+        neuron,
+        padding_nm=2.0,
+        voxel_size_nm=8.0,
+    )
+
+    assert list(selected) == [(0, 0, "R")]
+
+
+def test_select_splines_in_neuron_bounds_rejects_invalid_spline() -> None:
+    neuron = SimpleNamespace(vertices=np.array([[0.0, 0.0, 0.0]]))
+
+    with np.testing.assert_raises_regex(ValueError, "Spline .* finite array"):
+        bushesamongtrees.select_splines_in_neuron_bounds(
+            {(0, 0, "R"): np.array([[0.0, 0.0, 0.0]])},
+            neuron,
+        )
+
+
+def test_select_splines_in_neuron_bounds_rejects_invalid_padding() -> None:
+    neuron = SimpleNamespace(vertices=np.array([[0.0, 0.0, 0.0]]))
+
+    with np.testing.assert_raises_regex(ValueError, "padding_nm"):
+        bushesamongtrees.select_splines_in_neuron_bounds(
+            {},
+            neuron,
+            padding_nm=-1.0,
+        )
 
 
 def test_vertical_boundary_captures_main_lobe_mass_without_distant_side_lobe() -> None:
@@ -275,10 +368,11 @@ def test_distribution_plots_support_histograms_and_optional_kde() -> None:
     )
     figure_1d, axis_1d = bushesamongtrees.plot_1D_spline_distribution(
         projection_1d,
-        bin_size_nm=1.0,
+        bins=3,
         kde=True,
         kde_bandwidth_nm=0.5,
     )
+    assert len(axis_1d.patches) == 3
 
     projection_2d = pd.DataFrame(
         {
