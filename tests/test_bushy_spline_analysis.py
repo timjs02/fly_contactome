@@ -7,12 +7,13 @@ from types import SimpleNamespace
 import navis
 import numpy as np
 import pandas as pd
-import mainproc
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIRECTORY = PROJECT_ROOT / "src"
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
+
+import mainproc
 
 from mainproc import (
     HorizontalBushBoundary,
@@ -27,6 +28,101 @@ def _projection(arclengths: list[float]) -> pd.DataFrame:
         {
             "vertex_index": np.arange(len(arclengths)),
             "arclength_nm": arclengths,
+        }
+    )
+
+
+def _snap(
+    spline_points: np.ndarray,
+    vertices: np.ndarray,
+    *,
+    voxel_size_nm: float = 8.0,
+) -> pd.DataFrame:
+    spline_key = (0, 0, "R")
+    analysis = bushesamongtrees(
+        mesh_map={1: SimpleNamespace(vertices=vertices)},
+        spline_map={spline_key: spline_points},
+    )
+    analysis.set_selected_splines({spline_key: spline_points})
+    return analysis.snap_vertices_to_spline(
+        spline_key,
+        1,
+        voxel_size_nm=voxel_size_nm,
+    )
+
+
+def _reference_snap(
+    spline_points: np.ndarray,
+    vertices: np.ndarray,
+    *,
+    voxel_size_nm: float,
+) -> pd.DataFrame:
+    segment_vectors = spline_points[1:] - spline_points[:-1]
+    segment_lengths = np.linalg.norm(segment_vectors, axis=1)
+    original_segment_indices = np.flatnonzero(segment_lengths > 0)
+    segment_vectors = segment_vectors[original_segment_indices]
+    segment_lengths = segment_lengths[original_segment_indices]
+    segment_starts = spline_points[original_segment_indices]
+    segment_length_squared = np.square(segment_lengths)
+    cumulative_lengths_nm = np.concatenate(
+        ([0.0], np.cumsum(np.linalg.norm(np.diff(spline_points, axis=0), axis=1)))
+    ) * voxel_size_nm
+
+    vertex_tree = mainproc.KDTree(spline_points)
+    nearest_vertex_distances, _ = vertex_tree.query(vertices)
+    segment_midpoints = segment_starts + segment_vectors / 2.0
+    segment_tree = mainproc.KDTree(segment_midpoints)
+    search_radii = nearest_vertex_distances + segment_lengths.max() / 2.0
+
+    nearest_points = np.empty_like(vertices)
+    radial_distances = np.empty(len(vertices), dtype=float)
+    nearest_segment_indices = np.empty(len(vertices), dtype=np.intp)
+    fractions = np.empty(len(vertices), dtype=float)
+    for vertex_index, (vertex, radius) in enumerate(zip(vertices, search_radii)):
+        candidates = segment_tree.query_ball_point(vertex, radius)
+        candidate_indices = np.asarray(candidates, dtype=np.intp)
+        candidate_vectors = segment_vectors[candidate_indices]
+        offsets = vertex - segment_starts[candidate_indices]
+        candidate_fractions = np.clip(
+            np.einsum("ij,ij->i", offsets, candidate_vectors)
+            / segment_length_squared[candidate_indices],
+            0.0,
+            1.0,
+        )
+        candidate_points = (
+            segment_starts[candidate_indices]
+            + candidate_fractions[:, None] * candidate_vectors
+        )
+        candidate_distances = np.linalg.norm(candidate_points - vertex, axis=1)
+        best = int(np.argmin(candidate_distances))
+        nearest_points[vertex_index] = candidate_points[best]
+        radial_distances[vertex_index] = candidate_distances[best] * voxel_size_nm
+        nearest_segment_indices[vertex_index] = original_segment_indices[
+            candidate_indices[best]
+        ]
+        fractions[vertex_index] = candidate_fractions[best]
+
+    arclength_nm = (
+        cumulative_lengths_nm[nearest_segment_indices]
+        + fractions
+        * segment_lengths[
+            np.searchsorted(original_segment_indices, nearest_segment_indices)
+        ]
+        * voxel_size_nm
+    )
+    return pd.DataFrame(
+        {
+            "vertex_index": np.arange(len(vertices), dtype=np.intp),
+            "x_native": vertices[:, 0],
+            "y_native": vertices[:, 1],
+            "z_native": vertices[:, 2],
+            "segment_index": nearest_segment_indices,
+            "segment_fraction": fractions,
+            "arclength_nm": arclength_nm,
+            "projected_x_native": nearest_points[:, 0],
+            "projected_y_native": nearest_points[:, 1],
+            "projected_z_native": nearest_points[:, 2],
+            "radial_distance_nm": radial_distances,
         }
     )
 
@@ -64,13 +160,9 @@ def test_parallel_map_rejects_non_positive_worker_count() -> None:
 
 
 def test_snap_vertices_uses_continuous_segment_projection() -> None:
-    mesh = SimpleNamespace(
-        vertices=np.array([[2.0, 3.0, 0.0], [8.0, 0.0, 4.0]])
-    )
-
-    projected = bushesamongtrees.snap_vertices_to_spline(
+    projected = _snap(
         np.array([[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]]),
-        mesh,
+        np.array([[2.0, 3.0, 0.0], [8.0, 0.0, 4.0]]),
         voxel_size_nm=2.0,
     )
 
@@ -81,9 +173,7 @@ def test_snap_vertices_uses_continuous_segment_projection() -> None:
 
 
 def test_snap_vertices_handles_repeated_spline_points() -> None:
-    mesh = SimpleNamespace(vertices=np.array([[5.0, 1.0, 0.0]]))
-
-    projected = bushesamongtrees.snap_vertices_to_spline(
+    projected = _snap(
         np.array(
             [
                 [0.0, 0.0, 0.0],
@@ -92,7 +182,7 @@ def test_snap_vertices_handles_repeated_spline_points() -> None:
                 [10.0, 0.0, 0.0],
             ]
         ),
-        mesh,
+        np.array([[5.0, 1.0, 0.0]]),
         voxel_size_nm=1.0,
     )
 
@@ -101,7 +191,38 @@ def test_snap_vertices_handles_repeated_spline_points() -> None:
     assert projected.loc[0, "radial_distance_nm"] == 1.0
 
 
-def test_select_splines_in_neuron_bounds_includes_intersections_only() -> None:
+def test_snap_vertices_matches_reference_across_chunks_and_ties(monkeypatch) -> None:
+    monkeypatch.setattr(mainproc, "_PROJECTION_CHUNK_SIZE", 2)
+    spline_points = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 4.0, 0.0],
+        ]
+    )
+    vertices = np.array(
+        [
+            [2.0, 1.0, 0.0],
+            [0.0, 2.0, 0.0],
+            [3.0, 0.0, 2.0],
+            [-1.0, 1.0, 0.0],
+            [0.0, 4.0, 1.0],
+        ]
+    )
+
+    actual = _snap(spline_points, vertices, voxel_size_nm=2.0)
+    expected = _reference_snap(
+        spline_points,
+        vertices,
+        voxel_size_nm=2.0,
+    )
+
+    pd.testing.assert_frame_equal(actual, expected)
+
+
+def test_select_splines_in_neuron_bounds_uses_sample_point_distance() -> None:
     neuron = SimpleNamespace(
         vertices=np.array(
             [
@@ -111,29 +232,67 @@ def test_select_splines_in_neuron_bounds_includes_intersections_only() -> None:
         )
     )
     splines = {
-        (0, 0, "R"): np.array([[-1.0, 0.5, 0.5], [2.0, 0.5, 0.5]]),
-        (1, 0, "R"): np.array([[-1.0, 0.9, 0.5], [0.9, 2.0, 0.5]]),
-        (2, 0, "R"): np.array([[1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]),
+        (0, 0, "R"): np.array([[1.25, 1.0, 1.0], [2.0, 1.0, 1.0]]),
+        (1, 0, "R"): np.array([[1.26, 1.0, 1.0], [2.0, 1.0, 1.0]]),
+        (2, 0, "R"): np.array([[-1.0, 0.5, 0.5], [2.0, 0.5, 0.5]]),
     }
 
-    selected = bushesamongtrees.select_splines_in_neuron_bounds(splines, neuron)
+    analysis = bushesamongtrees({1: neuron}, splines)
+    selected = analysis.select_splines_in_neuron_bounds(
+        1,
+        padding_nm=2.0,
+        voxel_size_nm=8.0,
+    )
 
-    assert list(selected) == [(0, 0, "R"), (2, 0, "R")]
+    assert list(selected) == [(0, 0, "R")]
     assert selected[(0, 0, "R")] is splines[(0, 0, "R")]
 
 
 def test_select_splines_in_neuron_bounds_converts_padding_to_native_units() -> None:
     neuron = SimpleNamespace(
-        vertices=np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]])
+        vertices=np.array([[0.0, 0.0, 0.0]])
     )
     splines = {
-        (0, 0, "R"): np.array([[1.25, 0.5, 0.5], [2.0, 0.5, 0.5]]),
+        (0, 0, "R"): np.array([[0.25, 0.0, 0.0], [2.0, 0.0, 0.0]]),
+        (1, 0, "R"): np.array([[0.26, 0.0, 0.0], [2.0, 0.0, 0.0]]),
     }
 
-    selected = bushesamongtrees.select_splines_in_neuron_bounds(
-        splines,
-        neuron,
+    analysis = bushesamongtrees({1: neuron}, splines)
+    selected = analysis.select_splines_in_neuron_bounds(
+        1,
         padding_nm=2.0,
+        voxel_size_nm=8.0,
+    )
+
+    assert list(selected) == [(0, 0, "R")]
+
+
+def test_select_splines_in_neuron_bounds_defaults_to_2000_nm() -> None:
+    neuron = SimpleNamespace(vertices=np.array([[0.0, 0.0, 0.0]]))
+    splines = {
+        (0, 0, "R"): np.array([[250.0, 0.0, 0.0], [251.0, 0.0, 0.0]]),
+        (1, 0, "R"): np.array([[250.01, 0.0, 0.0], [251.0, 0.0, 0.0]]),
+    }
+
+    analysis = bushesamongtrees({1: neuron}, splines)
+    selected = analysis.select_splines_in_neuron_bounds(
+        1,
+    )
+
+    assert list(selected) == [(0, 0, "R")]
+
+
+def test_select_splines_in_neuron_bounds_zero_padding_requires_exact_match() -> None:
+    neuron = SimpleNamespace(vertices=np.array([[0.0, 0.0, 0.0]]))
+    splines = {
+        (0, 0, "R"): np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]]),
+        (1, 0, "R"): np.array([[0.01, 0.0, 0.0], [2.0, 0.0, 0.0]]),
+    }
+
+    analysis = bushesamongtrees({1: neuron}, splines)
+    selected = analysis.select_splines_in_neuron_bounds(
+        1,
+        padding_nm=0.0,
         voxel_size_nm=8.0,
     )
 
@@ -144,9 +303,11 @@ def test_select_splines_in_neuron_bounds_rejects_invalid_spline() -> None:
     neuron = SimpleNamespace(vertices=np.array([[0.0, 0.0, 0.0]]))
 
     with np.testing.assert_raises_regex(ValueError, "Spline .* finite array"):
-        bushesamongtrees.select_splines_in_neuron_bounds(
+        bushesamongtrees(
+            {1: neuron},
             {(0, 0, "R"): np.array([[0.0, 0.0, 0.0]])},
-            neuron,
+        ).select_splines_in_neuron_bounds(
+            1,
         )
 
 
@@ -154,11 +315,46 @@ def test_select_splines_in_neuron_bounds_rejects_invalid_padding() -> None:
     neuron = SimpleNamespace(vertices=np.array([[0.0, 0.0, 0.0]]))
 
     with np.testing.assert_raises_regex(ValueError, "padding_nm"):
-        bushesamongtrees.select_splines_in_neuron_bounds(
-            {},
-            neuron,
+        bushesamongtrees({1: neuron}, {}).select_splines_in_neuron_bounds(
+            1,
             padding_nm=-1.0,
         )
+
+
+def test_analysis_instance_stores_maps_and_yields_projections_lazily() -> None:
+    mesh = SimpleNamespace(vertices=np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]))
+    spline = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
+    mesh_map = {16333: mesh}
+    spline_map = {(1, 2, "L"): spline}
+
+    analysis = bushesamongtrees(mesh_map=mesh_map, spline_map=spline_map)
+    mesh_map.clear()
+    spline_map.clear()
+
+    assert analysis.mesh_map[16333] is mesh
+    assert analysis.spline_map[(1, 2, "L")] is spline
+    analysis.set_selected_splines(analysis.spline_map)
+    projections = list(
+        analysis.iter_spline_projections(
+            16333,
+            voxel_size_nm=1.0,
+        )
+    )
+    assert [key for key, _ in projections] == [(1, 2, "L")]
+    np.testing.assert_allclose(
+        projections[0][1]["arclength_nm"],
+        [0.0, 1.0],
+    )
+
+
+def test_analysis_instance_reports_unknown_body_id() -> None:
+    analysis = bushesamongtrees(
+        mesh_map={16333: SimpleNamespace(vertices=np.array([[0.0, 0.0, 0.0]]))},
+        spline_map={},
+    )
+
+    with np.testing.assert_raises_regex(KeyError, "body ID 42"):
+        list(analysis.iter_spline_projections(42))
 
 
 def test_vertical_boundary_captures_main_lobe_mass_without_distant_side_lobe() -> None:
