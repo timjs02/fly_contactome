@@ -31,28 +31,12 @@ logging.basicConfig(level=logging.INFO)
 
 _ParallelItem = TypeVar("_ParallelItem")
 _ParallelResult = TypeVar("_ParallelResult")
+_PROJECTION_CHUNK_SIZE = 4096
 
 """@dataclass(frozen=False)
 class Neuron:
     # Class representing one neuron
-"""    
-
-
-@dataclass(frozen=True)
-class BushExtractionResult:
-    """Per-column bush meshes and diagnostics from spline-guided assignment."""
-
-    bushes_by_column: dict[
-        tuple[object, object, str], tuple[TreeNeuron, MeshNeuron]
-    ]
-    uncertain_node_ids: np.ndarray
-    node_diagnostics: pd.DataFrame
-    mesh_diagnostics: pd.DataFrame
-    uncertain_mesh: MeshNeuron | None
-    source_vertex_count: int
-    unique_bush_vertex_count: int
-    uncertain_face_count: int
-
+"""
 
 @dataclass(frozen=True)
 class VerticalBushBoundary:
@@ -186,7 +170,7 @@ class bushesamongtrees:
         self.spline_map: dict[tuple[object, object, str], np.ndarray] = dict(
             spline_map
         )
-        self.local_splines: dict[tuple[object, object, str], np.ndarray] = {}
+        self.local_splines: Mapping[tuple[object, object, str], np.ndarray] = {}
 
     @staticmethod
     def parallel_map(
@@ -210,10 +194,9 @@ class bushesamongtrees:
         with ThreadPoolExecutor(max_workers=worker_count) as executor:
             return list(executor.map(function, items))
 
-    @staticmethod
     def select_splines_in_neuron_bounds(
-        spline_map: SplineMap,
-        neuron: MeshNeuron,
+        self,
+        body_id,
         *,
         padding_nm: float = 2000.0,
         voxel_size_nm: float = 8.0,
@@ -230,7 +213,7 @@ class bushesamongtrees:
         if not math.isfinite(voxel_size_nm) or voxel_size_nm <= 0:
             raise ValueError("voxel_size_nm must be a finite positive number")
 
-        vertices = np.asarray(neuron.vertices, dtype=float)
+        vertices = np.asarray(self.mesh_map[body_id].vertices, dtype=float)
         if (
             vertices.ndim != 2
             or vertices.shape[1] != 3
@@ -243,7 +226,7 @@ class bushesamongtrees:
         vertex_tree = KDTree(vertices)
         selected: dict[tuple[object, object, str], np.ndarray] = {}
 
-        for key, spline in spline_map.items():
+        for key, spline in self.spline_map.items():
             points = np.asarray(spline, dtype=float)
             if (
                 points.ndim != 2
@@ -255,7 +238,7 @@ class bushesamongtrees:
                     f"Spline {key!r} must be a finite array with shape (N, 3), N >= 2"
                 )
 
-            nearest_distances, _ = vertex_tree.query(points)
+            nearest_distances, _ = vertex_tree.query(points, distance_upper_bound=padding_native+0.1, workers=cpu_count() or 1)
             if np.any(nearest_distances <= padding_native):
                 selected[key] = points
 
@@ -271,15 +254,13 @@ class bushesamongtrees:
         voxel_size_nm: float = 8.0,
     ) -> Iterator[tuple[ColumnKey, pd.DataFrame]]:
         """Yield each nearby spline's vertex projection for one mesh on demand."""
-        try:
-            neuron = self.mesh_map[body_id]
-        except KeyError as error:
-            raise KeyError(f"No mesh loaded for body ID {body_id}") from error
+        if body_id not in self.mesh_map:
+            raise KeyError(f"No mesh loaded for body ID {body_id}")
 
         for column_key, spline_points in self.local_splines.items():
             yield column_key, self.snap_vertices_to_spline(
-                spline_points,
-                neuron,
+                column_key,
+                body_id,
                 voxel_size_nm=voxel_size_nm,
             )
 
@@ -294,7 +275,8 @@ class bushesamongtrees:
         Returns one row per source vertex, including its original index,
         projected point, cumulative spline position, and radial distance. XYZ
         columns remain in native coordinate units; distances and arclength are
-        reported in nanometres.
+        reported in nanometres. Candidate searches and projections are batched
+        to bound temporary memory usage.
         """
         spline_points = np.asarray(self.local_splines[spline_key], dtype=float)
         neuron = self.mesh_map[body_id]
@@ -338,7 +320,7 @@ class bushesamongtrees:
         vertex_tree = KDTree(spline_points)
         
         # Get nearest spline vertex distance from each vertice as upper bound on the true distance
-        nearest_vertex_distances, _ = vertex_tree.query(vertices)
+        nearest_vertex_distances, _ = vertex_tree.query(vertices, workers=-1)
         segment_midpoints = segment_starts + segment_vectors / 2.0
         segment_tree = KDTree(segment_midpoints)
         
@@ -351,19 +333,43 @@ class bushesamongtrees:
         nearest_segment_indices = np.empty(len(vertices), dtype=np.intp)
         fractions = np.empty(len(vertices), dtype=float)
 
-        for vertex_index, (vertex, radius) in enumerate(zip(vertices, search_radii)):
-            # Candidates are seg midpoints within search radius from vertices
-            candidates = segment_tree.query_ball_point(vertex, radius)
-            if not candidates:
+        for chunk_start in range(0, len(vertices), _PROJECTION_CHUNK_SIZE):
+            chunk_stop = min(chunk_start + _PROJECTION_CHUNK_SIZE, len(vertices))
+            chunk_vertices = vertices[chunk_start:chunk_stop]
+            candidate_lists = segment_tree.query_ball_point(
+                chunk_vertices,
+                search_radii[chunk_start:chunk_stop],
+                workers=-1,
+                return_sorted=False,
+            )
+            candidate_counts = np.fromiter(
+                (len(candidates) for candidates in candidate_lists),
+                dtype=np.intp,
+                count=len(chunk_vertices),
+            )
+            missing_candidates = np.flatnonzero(candidate_counts == 0)
+            if len(missing_candidates):
+                vertex_index = chunk_start + int(missing_candidates[0])
                 # The upper-bound argument guarantees at least one candidate.
                 raise RuntimeError(
                     f"No spline segment candidates found for mesh vertex {vertex_index}"
                 )
-            candidate_indices = np.asarray(candidates, dtype=np.intp)
+
+            candidate_indices = np.fromiter(
+                (index for candidates in candidate_lists for index in candidates),
+                dtype=np.intp,
+                count=int(candidate_counts.sum()),
+            )
+            candidate_vertex_indices = np.repeat(
+                np.arange(len(chunk_vertices), dtype=np.intp),
+                candidate_counts,
+            )
             candidate_vectors = segment_vectors[candidate_indices]
-            # Offset from each candidate segment start to the mesh vertex:
-            # offset = vertex - segment_start.
-            offsets = vertex - segment_starts[candidate_indices]
+            # Offset from each candidate segment start to its mesh vertex.
+            offsets = (
+                chunk_vertices[candidate_vertex_indices]
+                - segment_starts[candidate_indices]
+            )
             # Project the offset onto each segment to obtain a fraction t.
             # t = dot(vertex - start, segment_vector) / dot(vector, vector)
             # Clipping to [0, 1] restricts the point to the finite segment:
@@ -380,16 +386,41 @@ class bushesamongtrees:
                 segment_starts[candidate_indices]
                 + candidate_fractions[:, None] * candidate_vectors
             )
-            candidate_distances = np.linalg.norm(candidate_points - vertex, axis=1)
-            best = int(np.argmin(candidate_distances))
-            local_segment_index = int(candidate_indices[best])
-            source_segment_index = int(original_segment_indices[local_segment_index])
-            fraction = float(candidate_fractions[best])
+            candidate_distances = np.linalg.norm(
+                candidate_points - chunk_vertices[candidate_vertex_indices],
+                axis=1,
+            )
+            nearest_distances = np.minimum.reduceat(
+                candidate_distances,
+                np.concatenate(([0], np.cumsum(candidate_counts[:-1]))),
+            )
+            is_nearest = candidate_distances == np.repeat(
+                nearest_distances,
+                candidate_counts,
+            )
+            best_candidate_positions = np.full(
+                len(chunk_vertices),
+                len(candidate_indices),
+                dtype=np.intp,
+            )
+            np.minimum.at(
+                best_candidate_positions,
+                candidate_vertex_indices[is_nearest],
+                np.flatnonzero(is_nearest),
+            )
 
-            nearest_points[vertex_index] = candidate_points[best]
-            radial_distances[vertex_index] = candidate_distances[best] * voxel_size_nm
-            nearest_segment_indices[vertex_index] = source_segment_index
-            fractions[vertex_index] = fraction
+            nearest_points[chunk_start:chunk_stop] = candidate_points[
+                best_candidate_positions
+            ]
+            radial_distances[chunk_start:chunk_stop] = (
+                candidate_distances[best_candidate_positions] * voxel_size_nm
+            )
+            nearest_segment_indices[chunk_start:chunk_stop] = original_segment_indices[
+                candidate_indices[best_candidate_positions]
+            ]
+            fractions[chunk_start:chunk_stop] = candidate_fractions[
+                best_candidate_positions
+            ]
 
         arclength_nm = (
             cumulative_lengths_nm[nearest_segment_indices]
@@ -1152,567 +1183,6 @@ class bushesamongtrees:
             source_face_indices=source_face_indices,
             discarded_vertex_count=len(vertices) - len(source_vertex_indices),
         )
-
-class oldbushes:
-    """Approach 4"""
-    ColumnKey = bushesamongtrees.ColumnKey
-    SplineMap = bushesamongtrees.SplineMap
-
-    @staticmethod
-    def extract_bushes_by_column(
-        neuron: TreeNeuron,
-        mesh: MeshNeuron,
-        synapses: pd.DataFrame,
-        spline_dict: SplineMap,
-        occupied_cols: Sequence[ColumnKey],
-        voxel_size_nm: float,
-        *,
-        max_spline_distance_nm: float = 3000.0,
-        max_graph_distance_nm: float = 6000.0,
-        max_mesh_skeleton_distance_nm: float = 2500.0,
-        ambiguity_margin_nm: float = 500.0,
-    ) -> BushExtractionResult:
-        """Assign bush skeletons and mesh faces to occupied column splines.
-
-        A node is a candidate for a column when it is close enough to that
-        column's spline and to a synapse-labeled seed along the skeleton graph.
-        Nodes may belong to multiple columns. Unassigned nodes and nodes with
-        near-tied candidate scores are retained in ``uncertain_node_ids`` and
-        ``node_diagnostics``.
-
-        Mesh vertices inherit membership from the nearest skeleton node for
-        each column. A face belongs to a column when at least two of its
-        vertices belong to that column. Faces with no majority remain in the
-        returned ``uncertain_mesh``.
-
-        All distance thresholds are in nanometres; neuron, mesh, and spline
-        coordinates must share the same native coordinate system.
-        """
-        if not math.isfinite(voxel_size_nm) or voxel_size_nm <= 0:
-            raise ValueError("voxel_size_nm must be a finite positive number")
-        distance_limits = {
-            "max_spline_distance_nm": max_spline_distance_nm,
-            "max_graph_distance_nm": max_graph_distance_nm,
-            "max_mesh_skeleton_distance_nm": max_mesh_skeleton_distance_nm,
-        }
-        for name, value in distance_limits.items():
-            if not math.isfinite(value) or value < 0:
-                raise ValueError(f"{name} must be finite and non-negative")
-        if not math.isfinite(ambiguity_margin_nm) or ambiguity_margin_nm < 0:
-            raise ValueError("ambiguity_margin_nm must be finite and non-negative")
-        column_keys = tuple(occupied_cols)
-        if not column_keys:
-            raise ValueError("occupied_cols must contain at least one ColumnKey")
-        if len(set(column_keys)) != len(column_keys):
-            raise ValueError("occupied_cols must not contain duplicate ColumnKeys")
-
-        required_synapse_columns = {"hex1", "hex2", "hemi", "node_id"}
-        missing_synapse_columns = required_synapse_columns - set(synapses.columns)
-        if missing_synapse_columns:
-            raise ValueError(
-                "synapses is missing required columns: "
-                f"{sorted(missing_synapse_columns)}"
-            )
-
-        nodes = neuron.nodes
-        required_node_columns = {"node_id", "parent_id", "x", "y", "z"}
-        missing_node_columns = required_node_columns - set(nodes.columns)
-        if missing_node_columns:
-            raise ValueError(
-                "neuron.nodes is missing required columns: "
-                f"{sorted(missing_node_columns)}"
-            )
-        if nodes.empty:
-            raise ValueError("neuron must contain at least one skeleton node")
-        if not nodes["node_id"].is_unique:
-            raise ValueError("neuron.nodes must have unique node_id values")
-
-        node_ids = nodes["node_id"].to_numpy()
-        node_coords = nodes[["x", "y", "z"]].to_numpy(dtype=float)
-        if not np.isfinite(node_coords).all():
-            raise ValueError("neuron node coordinates must all be finite")
-        node_index = {node_id: index for index, node_id in enumerate(node_ids)}
-
-        mesh_vertices = np.asarray(mesh.vertices, dtype=float)
-        mesh_faces = np.asarray(mesh.faces)
-        if (
-            mesh_vertices.ndim != 2
-            or mesh_vertices.shape[1] != 3
-            or not np.isfinite(mesh_vertices).all()
-        ):
-            raise ValueError("mesh.vertices must be a finite array with shape (N, 3)")
-        if (
-            mesh_faces.ndim != 2
-            or mesh_faces.shape[1] != 3
-            or not np.issubdtype(mesh_faces.dtype, np.integer)
-        ):
-            raise ValueError("mesh.faces must be an integer array with shape (M, 3)")
-        if (
-            len(mesh_faces) == 0
-            or mesh_faces.min() < 0
-            or mesh_faces.max() >= len(mesh_vertices)
-        ):
-            raise ValueError("mesh.faces must reference valid, non-empty vertices")
-
-        rows: list[int] = []
-        cols: list[int] = []
-        weights: list[float] = []
-        for child_index, (child_id, parent_id) in enumerate(
-            zip(node_ids, nodes["parent_id"].to_numpy())
-        ):
-            if pd.isna(parent_id) or parent_id == -1:
-                continue
-            if parent_id not in node_index:
-                raise ValueError(
-                    f"node {child_id!r} refers to missing parent_id {parent_id!r}"
-                )
-            parent_index = node_index[parent_id]
-            edge_length = float(
-                np.linalg.norm(node_coords[child_index] - node_coords[parent_index])
-            )
-            edge_length = max(edge_length, np.finfo(float).eps)
-            rows.extend((child_index, parent_index))
-            cols.extend((parent_index, child_index))
-            weights.extend((edge_length, edge_length))
-
-        skeleton_graph = csr_matrix(
-            (weights, (rows, cols)),
-            shape=(len(nodes), len(nodes)),
-            dtype=float,
-        )
-
-        max_spline_distance = max_spline_distance_nm / voxel_size_nm
-        max_graph_distance = max_graph_distance_nm / voxel_size_nm
-        max_mesh_skeleton_distance = (
-            max_mesh_skeleton_distance_nm / voxel_size_nm
-        )
-        memberships: dict[ColumnKey, np.ndarray] = {}
-        score_by_column: dict[ColumnKey, np.ndarray] = {}
-
-        for column_key in column_keys:
-            if column_key not in spline_dict:
-                raise KeyError(f"No spline points found for occupied column {column_key!r}")
-
-            spline_points = np.asarray(spline_dict[column_key], dtype=float)
-            if (
-                spline_points.ndim != 2
-                or spline_points.shape[1] != 3
-                or len(spline_points) == 0
-                or not np.isfinite(spline_points).all()
-            ):
-                raise ValueError(
-                    f"Spline for {column_key!r} must be a finite, non-empty (N, 3) array"
-                )
-
-            column_synapses = synapses.loc[
-                (synapses["hex1"] == column_key[0])
-                & (synapses["hex2"] == column_key[1])
-                & (synapses["hemi"] == column_key[2]),
-                "node_id",
-            ]
-            seed_ids = pd.unique(column_synapses.dropna())
-            if len(seed_ids) == 0:
-                raise ValueError(
-                    f"Occupied column {column_key!r} has no labeled synapse seed nodes"
-                )
-            missing_seed_ids = [seed_id for seed_id in seed_ids if seed_id not in node_index]
-            if missing_seed_ids:
-                raise ValueError(
-                    f"Column {column_key!r} has synapse node IDs absent from neuron: "
-                    f"{missing_seed_ids[:5]}"
-                )
-
-            seed_indices = np.array(
-                [node_index[seed_id] for seed_id in seed_ids],
-                dtype=np.intp,
-            )
-            graph_distances = dijkstra(
-                skeleton_graph,
-                directed=False,
-                indices=seed_indices,
-                min_only=True,
-            )
-            graph_distances_nm = graph_distances * voxel_size_nm
-
-            spline_tree = KDTree(spline_points)
-            spline_distances, _ = spline_tree.query(node_coords)
-            spline_distances_nm = spline_distances * voxel_size_nm
-            candidate_mask = (
-                (spline_distances <= max_spline_distance)
-                & (graph_distances <= max_graph_distance)
-            )
-
-            memberships[column_key] = candidate_mask
-            score_by_column[column_key] = np.hypot(
-                spline_distances_nm,
-                graph_distances_nm,
-            )
-
-        node_records: list[dict[str, object]] = []
-        uncertain_node_ids: list[object] = []
-        for node_index_value, node_id in enumerate(node_ids):
-            candidates = [
-                (key, float(score_by_column[key][node_index_value]))
-                for key in column_keys
-                if memberships[key][node_index_value]
-            ]
-            candidates.sort(key=lambda item: item[1])
-            if not candidates:
-                status = "unassigned"
-                uncertain_node_ids.append(node_id)
-            elif (
-                len(candidates) > 1
-                and candidates[1][1] - candidates[0][1] <= ambiguity_margin_nm
-            ):
-                status = "ambiguous"
-                uncertain_node_ids.append(node_id)
-            elif len(candidates) > 1:
-                status = "overlapping"
-            else:
-                status = "assigned"
-
-            node_records.append(
-                {
-                    "node_id": node_id,
-                    "status": status,
-                    "candidate_columns": tuple(key for key, _ in candidates),
-                    "candidate_scores_nm": tuple(score for _, score in candidates),
-                }
-            )
-
-        node_diagnostics = pd.DataFrame.from_records(node_records)
-        empty_columns = [
-            key for key in column_keys if not memberships[key].any()
-        ]
-        if empty_columns:
-            raise RuntimeError(
-                "No skeleton nodes met the spline and graph criteria for columns: "
-                f"{empty_columns!r}. Increase the distance limits or inspect their seeds."
-            )
-
-        node_membership_matrix = np.column_stack(
-            [memberships[key] for key in column_keys]
-        )
-        vertex_skeleton_distances, nearest_node_indices = KDTree(
-            node_coords
-        ).query(mesh_vertices)
-        vertex_membership_matrix = node_membership_matrix[nearest_node_indices]
-        vertex_membership_matrix[
-            vertex_skeleton_distances > max_mesh_skeleton_distance
-        ] = False
-
-        bushes_by_column: dict[ColumnKey, tuple[TreeNeuron, MeshNeuron]] = {}
-        mesh_records: list[dict[str, object]] = []
-        retained_vertex_indices: set[int] = set()
-        face_indices_by_column: list[np.ndarray] = []
-        face_membership_counts = np.zeros(len(mesh_faces), dtype=np.uint32)
-        for column_index, column_key in enumerate(column_keys):
-            column_node_indices = np.flatnonzero(memberships[column_key])
-            column_node_ids = node_ids[column_node_indices]
-            tree_bush = navis.subset_neuron(
-                neuron,
-                column_node_ids,
-                inplace=False,
-            )
-
-            vertex_mask = vertex_membership_matrix[:, column_index]
-            face_membership = vertex_mask[mesh_faces].sum(axis=1) >= 2
-            face_indices = np.flatnonzero(face_membership)
-            face_indices_by_column.append(face_indices)
-            face_membership_counts += face_membership
-            if len(face_indices) == 0:
-                raise RuntimeError(
-                    f"No mesh faces were assigned to column {column_key!r}; "
-                    "increase max_mesh_skeleton_distance_nm or inspect the mesh/skeleton alignment."
-                )
-
-            selected_faces = mesh_faces[face_indices]
-            source_vertex_indices = np.unique(selected_faces)
-            retained_vertex_indices.update(source_vertex_indices.tolist())
-            local_faces = np.searchsorted(source_vertex_indices, selected_faces)
-            mesh_bush = navis.MeshNeuron(
-                (
-                    mesh_vertices[source_vertex_indices].copy(),
-                    local_faces.astype(np.int32, copy=False),
-                ),
-                id=mesh.id,
-                name=f"{mesh.name or 'mesh'}_bush_{column_key}",
-                units=mesh.units,
-                process=False,
-            )
-            bushes_by_column[column_key] = (tree_bush, mesh_bush)
-            mesh_records.append(
-                {
-                    "column_key": column_key,
-                    "source_vertex_count": len(mesh_vertices),
-                    "retained_vertex_count": len(source_vertex_indices),
-                    "discarded_vertex_count": (
-                        len(mesh_vertices) - len(source_vertex_indices)
-                    ),
-                    "retained_face_count": len(face_indices),
-                    "overlapping_face_count": 0,
-                }
-            )
-
-        for column_index, record in enumerate(mesh_records):
-            record["overlapping_face_count"] = int(
-                (face_membership_counts[face_indices_by_column[column_index]] > 1).sum()
-            )
-
-        uncertain_face_indices = np.flatnonzero(face_membership_counts == 0)
-        uncertain_mesh = None
-        if len(uncertain_face_indices):
-            uncertain_faces = mesh_faces[uncertain_face_indices]
-            uncertain_vertex_indices = np.unique(uncertain_faces)
-            uncertain_local_faces = np.searchsorted(
-                uncertain_vertex_indices,
-                uncertain_faces,
-            )
-            uncertain_mesh = navis.MeshNeuron(
-                (
-                    mesh_vertices[uncertain_vertex_indices].copy(),
-                    uncertain_local_faces.astype(np.int32, copy=False),
-                ),
-                id=mesh.id,
-                name=f"{mesh.name or 'mesh'}_uncertain",
-                units=mesh.units,
-                process=False,
-            )
-
-        return BushExtractionResult(
-            bushes_by_column=bushes_by_column,
-            uncertain_node_ids=np.asarray(uncertain_node_ids, dtype=node_ids.dtype),
-            node_diagnostics=node_diagnostics,
-            mesh_diagnostics=pd.DataFrame.from_records(mesh_records),
-            uncertain_mesh=uncertain_mesh,
-            source_vertex_count=len(mesh_vertices),
-            unique_bush_vertex_count=len(retained_vertex_indices),
-            uncertain_face_count=len(uncertain_face_indices),
-        )
-
-    """Approach 3: cluster synapses along column depth and mask spline cylinders."""
-    ColumnKey = tuple[object, object, str]
-    SplineMap = Mapping[ColumnKey, np.ndarray]
-    def cluster_connectors_by_depth(
-        neuron: TreeNeuron,
-        synapses: pd.DataFrame,
-        spline_dict: SplineMap,
-        occupied_cols: Sequence[ColumnKey],
-        voxel_size_nm: float,
-        *,
-        eps_nm: float = 1000.0,
-        min_samples: int = 3,
-    ) -> pd.DataFrame:
-        """Filter synapses by 1D DBSCAN depth and attach them to nearest nodes.
-
-        The synapses are projected to their nearest sampled spline point. All
-        non-noise DBSCAN clusters are retained, and the resulting connectors are
-        attached to ``neuron`` for visualization, matching the notebook behavior.
-        """
-        if not math.isfinite(voxel_size_nm) or voxel_size_nm <= 0:
-            raise ValueError("voxel_size_nm must be a finite positive number")
-        if not math.isfinite(eps_nm) or eps_nm <= 0:
-            raise ValueError("eps_nm must be a finite positive number")
-        if min_samples < 1:
-            raise ValueError("min_samples must be at least 1")
-
-        eps_1d_voxels = eps_nm / voxel_size_nm
-        valid_core_synapses: list[pd.DataFrame] = []
-
-        for hex1, hex2, hemi in occupied_cols:
-            col_mask = (
-                (synapses["hex1"] == hex1)
-                & (synapses["hex2"] == hex2)
-                & (synapses["hemi"] == hemi)
-            )
-            column_synapses = synapses[col_mask].copy()
-
-            spline_points = spline_dict[(hex1, hex2, hemi)]
-            spline_tree = KDTree(spline_points)
-            _, nearest_point_indices = spline_tree.query(
-                column_synapses[["x", "y", "z"]].values
-            )
-
-            segment_lengths = np.linalg.norm(
-                spline_points[1:] - spline_points[:-1],
-                axis=1,
-            )
-            # TODO: recheck this part
-            cumulative_distance = np.insert(np.cumsum(segment_lengths), 0, 0)
-            one_d_depths = cumulative_distance[nearest_point_indices].reshape(-1, 1)
-
-            clustering = DBSCAN(eps=eps_1d_voxels, min_samples=min_samples).fit(
-                one_d_depths
-            )
-            column_synapses["cluster"] = clustering.labels_
-            
-            # keep non-noise synapses
-            valid_core_synapses.append(column_synapses[column_synapses["cluster"] != -1])
-
-        if not valid_core_synapses:
-            raise RuntimeError("No core synapses remained after 1D depth clustering.")
-
-        connectors = pd.concat(valid_core_synapses).reset_index(drop=True)
-        nodes = neuron.nodes
-        node_tree = KDTree(nodes[["x", "y", "z"]].values)
-        _, nearest_node_indices = node_tree.query(connectors[["x", "y", "z"]].values)
-        
-        connectors["node_id"] = nodes.iloc[nearest_node_indices]["node_id"].values
-        neuron.connectors = connectors.copy()
-        return connectors
-
-    def select_nodes_with_spline_cylinders(
-        neuron: TreeNeuron,
-        spline_dict: SplineMap,
-        occupied_cols: Sequence[ColumnKey],
-        voxel_size_nm: float,
-        *,
-        fallback_radius_nm: float = 2500.0,
-    ) -> TreeNeuron:
-        """Keep all skeleton nodes within fixed-radius tubes around occupied splines.
-
-        The radius is half the distance from each spline midpoint to the nearest
-        sampled point on another spline in the same hemisphere. This intentionally
-        preserves the notebook's cylinder-mask behavior; it does not use DBSCAN
-        cluster depth ranges.
-        """
-        if not math.isfinite(voxel_size_nm) or voxel_size_nm <= 0:
-            raise ValueError("voxel_size_nm must be a finite positive number")
-        if not math.isfinite(fallback_radius_nm) or fallback_radius_nm < 0:
-            raise ValueError("fallback_radius_nm must be finite and non-negative")
-
-        tuft_node_ids: set[int] = set()
-        nodes = neuron.nodes
-        node_coords = nodes[["x", "y", "z"]].values
-
-        for hex1, hex2, hemi in occupied_cols:
-            column_key = (hex1, hex2, hemi)
-            spline_points = spline_dict[column_key]
-            other_spline_points = np.vstack(
-                [
-                    points
-                    for key, points in spline_dict.items()
-                    if key != column_key and key[2] == hemi
-                ]
-            )
-
-            if len(other_spline_points) > 0:
-                other_spline_tree = KDTree(other_spline_points)
-                midpoint = spline_points[len(spline_points) // 2]
-                distance_to_neighbor, _ = other_spline_tree.query(midpoint)
-                cylinder_radius = distance_to_neighbor / 2.0
-            else:
-                cylinder_radius = fallback_radius_nm / voxel_size_nm
-
-            spline_tree = KDTree(spline_points)
-            node_distances, _ = spline_tree.query(node_coords)
-            valid_nodes = nodes.loc[
-                node_distances <= cylinder_radius,
-                "node_id",
-            ].values
-            tuft_node_ids.update(valid_nodes)
-
-        return navis.subset_neuron(neuron, list(tuft_node_ids))
-
-    """Approach 2: isolate bushy regions using local 3D skeleton density."""
-    def isolate_by_spatial_density(
-        neuron: TreeNeuron,
-        voxel_size_nm: float,
-        *,
-        sphere_radius_nm: float = 1500.0,
-        min_nodes_in_sphere: int = 200,
-        min_branches_in_sphere: int = 30,
-    ) -> tuple[TreeNeuron, np.ndarray, np.ndarray, np.ndarray]:
-        """Keep nodes in locally dense, highly branched 3D regions.
-
-        Returns the subset neuron, selected node IDs, local node counts, and local
-        branch-point counts. The count arrays correspond to rows in ``neuron.nodes``.
-        """
-        if not math.isfinite(voxel_size_nm) or voxel_size_nm <= 0:
-            raise ValueError("voxel_size_nm must be a finite positive number")
-        if sphere_radius_nm < 0:
-            raise ValueError("sphere_radius_nm must be non-negative")
-        if min_nodes_in_sphere < 0 or min_branches_in_sphere < 0:
-            raise ValueError("local density thresholds must be non-negative")
-
-        nodes = neuron.nodes
-        node_coords = nodes[["x", "y", "z"]].values
-        node_tree = KDTree(node_coords)
-        sphere_radius = sphere_radius_nm / voxel_size_nm
-
-        local_node_counts = np.array(
-            [
-                len(indices)
-                for indices in node_tree.query_ball_point(node_coords, r=sphere_radius)
-            ]
-        )
-
-        branch_coords = nodes.loc[nodes["type"] == "branch", ["x", "y", "z"]].values
-        branch_tree = KDTree(branch_coords)
-        local_branch_counts = np.array(
-            [
-                len(indices)
-                for indices in branch_tree.query_ball_point(node_coords, r=sphere_radius)
-            ]
-        )
-
-        is_bush_mask = (
-            (local_node_counts >= min_nodes_in_sphere)
-            & (local_branch_counts >= min_branches_in_sphere)
-        )
-        tuft_node_ids = nodes.loc[is_bush_mask, "node_id"].values
-        tufts_only = navis.subset_neuron(neuron, tuft_node_ids)
-        return tufts_only, tuft_node_ids, local_node_counts, local_branch_counts
-
-    """Approach 1: isolate bushy regions using skeleton graph distances."""
-    def isolate_by_geodesic(
-        neuron: TreeNeuron,
-        synapse_node_ids:np.ndarray,
-        voxel_size_nm: float,
-        *,
-        cable_distance_nm: float = 1200.0,
-        min_local_synapses: int = 1,
-        max_unbranched_length_nm: float = 1000.0,
-    ) -> tuple[pd.DataFrame,np.ndarray, set]:
-        """Keep synapse-dense skeleton nodes, excluding long segment interiors.
-
-        Distances supplied in nanometres are converted to native skeleton units.
-        Returns the synapse geodesic-distance matrix, selected node IDs, and
-        the nodes with high local synaptic density, in that order.
-        """
-        if not math.isfinite(voxel_size_nm) or voxel_size_nm <= 0:
-            raise ValueError("voxel_size_nm must be a finite positive number")
-        if cable_distance_nm < 0 or max_unbranched_length_nm < 0:
-            raise ValueError("distance thresholds must be non-negative")
-        if min_local_synapses < 1:
-            raise ValueError("min_local_synapses must be at least 1")
-
-        geo_dists = navis.geodesic_matrix(
-            neuron,
-            from_=synapse_node_ids,
-            directed=False,
-        )
-        max_synapse_cable_dist = cable_distance_nm / voxel_size_nm
-        nearby_synapse_counts = (geo_dists <= max_synapse_cable_dist).sum(axis=0)
-        synapse_dense_nodes = set(
-            nearby_synapse_counts[
-                nearby_synapse_counts >= min_local_synapses
-            ].index.values
-        )
-
-        nodes_by_id = neuron.nodes.set_index("node_id")
-        max_unbranched_len = max_unbranched_length_nm / voxel_size_nm
-        loop_bridge_nodes: set[int] = set()
-
-        for segment in neuron.segments:
-            coords = nodes_by_id.loc[segment, ["x", "y", "z"]].values
-            segment_length = np.sum(np.linalg.norm(coords[1:] - coords[:-1], axis=1))
-            if segment_length > max_unbranched_len:
-                loop_bridge_nodes.update(segment[1:-1])
-
-        tuft_node_ids = np.array(list(synapse_dense_nodes - loop_bridge_nodes))
-        return geo_dists, tuft_node_ids, synapse_dense_nodes
-
 
 
 class NeuronProcessing:
@@ -2501,49 +1971,3 @@ class NeuronComp(NeuronProcessing):
         
         
         return res
-#
-# class bushesamongtrees(NeuronComp):
-    
-#     def __init__(self, dm4_list: str = "a", *args, **kwargs):
-#         super().__init__(*args, **kwargs)
-#         # dm4_list needed for calculation 
-#         if self.same_type:
-#             self.tree_map = {bid: self.mesh2treeneuron(bid) for bid in self.id_meshobj_map_a}
-#         else:
-#             if dm4_list=="a":
-#                 self.tree_map = {bid: self.mesh2treeneuron(bid) for bid in self.id_meshobj_map_a}
-#             elif dm4_list=="b":
-#                 self.tree_map = {bid: self.mesh2treeneuron(bid) for bid in self.id_meshobj_map_b}
-    
-#     def mesh2treeneuron(self, bodyid: int):
-#         """Generate tree neuron from mesh
-#         Note:
-#             TODO:
-#                 # 1. Use exact wavefront distance rather than vertex topological hops
-#                 # Reduce step_size to match your terminal branch scale (e.g., in nanometers)
-#                 skel_exact = navis.skeletonize(mesh, method='wavefront_exact', step_size=100)
-
-#                 # 2. Alternatively, switch to TEASAR which preserves fine distal tips, but slower!
-#                 skel_teasar = navis.skeletonize(mesh, method='teasar')
-#         Args:
-#             bodyid (int): _description_
-
-#         Returns:
-#             _type_: _description_
-#         """
-#         mesh = self.get_meshneuron(bodyid)
-#         skel = mesh.skeletonize(
-#             method="wavefront_exact", 
-#             fix_mesh=False, 
-#             shave=False, 
-#             heal=False, 
-#             connectors=True
-#             )
-#         soma_node = skel.snap(mesh.soma_pos, to="nodes")[0]
-#         skel.reroot(soma_node, inplace=True)
-#         return skel
-    
-#     def get_bush_verts(self, bodyid: int):
-#         skel = self.tree_map[bodyid]
-#         skel_with_strahler = navis.prune_by_strahler(to_prune=slice(0, [1, 2]), reroot_some=True)
-#         # TODO: find strahler index of Dm4 example neuron to filter 
