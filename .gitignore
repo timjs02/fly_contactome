@@ -6,9 +6,9 @@
 /.kilo
 fly_contactome.code-workspace
 *__pycache__
-token.txt
 serverconfig.txt
 *.obj
 pyrefly.toml
 data/run2.0/Mi1_comp/*.csv
-auth.txt
+/auth.txt
+/token.txt
