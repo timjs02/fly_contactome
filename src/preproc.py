@@ -944,18 +944,19 @@ async def fetch_via_sftp(
     return downloads
 
 # TODO: examine differences between lod=0 and previously used meshes (local and online)
-def fetch_mesh_via_neuprint(c: Client, nl: list[int]) -> NeuronList:
+def fetch_mesh_via_neuprint(c: Client, nl: list[int], lod=0) -> NeuronList:
     """Fetch neurons via neuprint interface "online", requres pre-init neuprint client with loaded api-token and pre-selected dataset
 
     Args:
         c (Client): neuprint interface client object
         nl (list[int]): list of body ids to fetch
+        lod: level of detail, keep default = 0 if goal is highest possible
     """
 
     ns = fetch_mesh_neuron(
         nl,
         client=c,
-        lod=0,
+        lod=lod,
         with_synapses=True,
         missing_mesh="raise",
         max_threads=os.cpu_count() or 1,
