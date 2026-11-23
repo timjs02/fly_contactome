@@ -1,0 +1,8 @@
+record_type,neuron_a_body_id,neuron_b_body_id,vertex_body_id,vertex_x,vertex_y,vertex_z,voxel_corner_x,voxel_corner_y,voxel_corner_z,min_vertex_count,total_score
+adjacent_vertex,14680,38690,14680,85982.0,32133.99023438,30004.01953125,,,,,
+adjacent_vertex,14680,38690,14680,85922.0,31947.98828125,29978.01953125,,,,,
+adjacent_vertex,14680,38690,38690,85980.0,32133.99023438,30002.01953125,,,,,
+adjacent_vertex,14680,38690,38690,85922.0,31945.98828125,29976.01953125,,,,,
+voxel,14680,38690,,,,,85900.0,31900.0,29950.0,1,
+voxel,14680,38690,,,,,85950.0,32100.0,30000.0,1,
+summary,14680,38690,,,,,,,,,2
