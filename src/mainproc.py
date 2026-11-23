@@ -4,7 +4,7 @@ from pathlib import Path
 from collections.abc import Callable, Iterable, Iterator, Sequence, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from itertools import combinations, product
+from itertools import chain, combinations, product
 from os import cpu_count
 
 import matplotlib.pyplot as plt
@@ -31,12 +31,27 @@ logging.basicConfig(level=logging.INFO)
 
 _ParallelItem = TypeVar("_ParallelItem")
 _ParallelResult = TypeVar("_ParallelResult")
-_PROJECTION_CHUNK_SIZE = 4096
+_PROJECTION_CHUNK_SIZE = 8192
 
 """@dataclass(frozen=False)
 class Neuron:
     # Class representing one neuron
 """
+
+def get_native_units(real_units: float) -> float:
+        """Convert a nanometer value to the dataset-native units.
+
+        Args:
+            real_units: A distance in nanometers.
+
+        Returns:
+            The distance divided by ``8nm``, in native coordinate units.
+
+        Raises:
+            TypeError: If ``real_units`` is not numeric.
+        """
+        return real_units / 8
+
 
 @dataclass(frozen=True)
 class VerticalBushBoundary:
@@ -89,6 +104,85 @@ class AliasingResult:
     neighbor_scores: pd.DataFrame
     all_pairs_matrix: pd.DataFrame
     per_column_summary: pd.DataFrame
+
+def pca_tangential_cutoff(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    seed_mask: np.ndarray | None = None,
+    normal_half_thickness: float | None = None,
+    tangential_radius: float | None = None,
+    center: np.ndarray | None = None,
+):
+    """Filter a surface mesh toward a tangential bushy arbor using PCA + spatial cutoff.
+
+    Parameters
+    ----------
+    vertices : (N, 3) float array
+        Mesh vertex coordinates.
+    faces : (M, 3) int array
+        Mesh triangle vertex indices.
+    seed_mask : (N,) bool array, optional
+        Subset of vertices used to fit PCA & define the center (e.g., a rough
+        initial guess of the bushy arbor). Defaults to all vertices.
+    normal_half_thickness : float, optional
+        Max allowed |coord along smallest-variance (normal) PC| from center.
+        If None, defaults to 1.5 * std along that axis.
+    tangential_radius : float, optional
+        Max allowed radial distance in the top-2 PC (tangential) plane from center.
+        If None, no radial cutoff is applied.
+    center : (3,) float array, optional
+        Reference origin for the cutoff. Defaults to mean of seed/fit vertices.
+    """
+    verts = np.asarray(vertices, dtype=float)
+    tris = np.asarray(faces, dtype=int)
+
+    fit_verts = verts if seed_mask is None else verts[np.asarray(seed_mask, dtype=bool)]
+    if len(fit_verts) < 3:
+        raise ValueError("Need at least 3 vertices to compute 3D PCA.")
+
+    origin = np.mean(fit_verts, axis=0) if center is None else np.asarray(center, dtype=float)
+
+    # 1. PCA via SVD on centered fit vertices
+    centered_fit = fit_verts - origin
+    _, _, vt = np.linalg.svd(centered_fit, full_matrices=False)
+    # vt rows are principal axes ordered from largest to smallest variance:
+    # pc1, pc2 ~ tangential plane of a bushy sheet; pc3 ~ normal / thickness axis
+    axes = vt  # shape (3, 3)
+
+    # 2. Project all mesh vertices into PCA coordinates relative to `origin`
+    proj = (verts - origin) @ axes.T  # shape (N, 3): [u, v, w]
+    u, v, w = proj[:, 0], proj[:, 1], proj[:, 2]
+
+    # 3. Spatial cutoff in PCA space
+    if normal_half_thickness is None:
+        w_fit = (fit_verts - origin) @ axes[2]
+        normal_half_thickness = 1.5 * np.std(w_fit)
+
+    keep_vert = np.abs(w) <= normal_half_thickness
+
+    if tangential_radius is not None:
+        r_tangential = np.hypot(u, v)
+        keep_vert &= r_tangential <= tangential_radius
+
+    # 4. Keep only faces whose 3 vertices are all retained, then compact indices
+    keep_face = keep_vert[tris].all(axis=1)
+    kept_faces = tris[keep_face]
+
+    used_vert_idx = np.unique(kept_faces) if len(kept_faces) > 0 else np.array([], dtype=int)
+    remap = np.full(len(verts), -1, dtype=int)
+    remap[used_vert_idx] = np.arange(len(used_vert_idx))
+
+    clean_verts = verts[used_vert_idx]
+    clean_faces = remap[kept_faces]
+
+    info = {
+        "origin": origin,
+        "axes": axes,          # axes[0], axes[1] = tangential; axes[2] = normal
+        "proj": proj,
+        "keep_vert_mask": keep_vert,
+        "keep_face_mask": keep_face,
+    }
+    return clean_verts, clean_faces, info
 
 def build_splines(df_pins: pd.DataFrame):
     """Build splines from neuprint column pin query result dataframe.
@@ -155,7 +249,7 @@ class bushesamongtrees:
     satisfy the selected horizontal and vertical bounds.
     """
 
-    ColumnKey = tuple[object, object, str]
+    ColumnKey = tuple[int, int, str]
     SplineMap = Mapping[ColumnKey, np.ndarray]
     MeshMap = Mapping[int, MeshNeuron]
 
@@ -167,10 +261,10 @@ class bushesamongtrees:
             raise TypeError("spline_map must be a mapping of column keys to splines")
 
         self.mesh_map: dict[int, MeshNeuron] = dict(mesh_map)
-        self.spline_map: dict[tuple[object, object, str], np.ndarray] = dict(
+        self.spline_map: dict[tuple[int, int, str], np.ndarray] = dict(
             spline_map
         )
-        self.local_splines: Mapping[tuple[object, object, str], np.ndarray] = {}
+        #self.local_splines: Mapping[tuple[object, object, str], np.ndarray] = {}
 
     @staticmethod
     def parallel_map(
@@ -200,7 +294,7 @@ class bushesamongtrees:
         *,
         padding_nm: float = 2000.0,
         voxel_size_nm: float = 8.0,
-    ) -> dict[tuple[object, object, str], np.ndarray]:
+    ) -> list[ColumnKey]:
         """Return splines with sampled points near a mesh vertex.
 
         A spline is selected when any sampled point is within ``padding_nm``
@@ -212,7 +306,7 @@ class bushesamongtrees:
             raise ValueError("padding_nm must be a finite non-negative number")
         if not math.isfinite(voxel_size_nm) or voxel_size_nm <= 0:
             raise ValueError("voxel_size_nm must be a finite positive number")
-
+        
         vertices = np.asarray(self.mesh_map[body_id].vertices, dtype=float)
         if (
             vertices.ndim != 2
@@ -224,7 +318,7 @@ class bushesamongtrees:
 
         padding_native = padding_nm / voxel_size_nm
         vertex_tree = KDTree(vertices)
-        selected: dict[tuple[object, object, str], np.ndarray] = {}
+        selected: list[ColumnKey] = []
 
         for key, spline in self.spline_map.items():
             points = np.asarray(spline, dtype=float)
@@ -238,18 +332,18 @@ class bushesamongtrees:
                     f"Spline {key!r} must be a finite array with shape (N, 3), N >= 2"
                 )
 
-            nearest_distances, _ = vertex_tree.query(points, distance_upper_bound=padding_native+0.1, workers=cpu_count() or 1)
+            nearest_distances, _ = vertex_tree.query(points, distance_upper_bound=padding_native+0.1, workers=-1)
             if np.any(nearest_distances <= padding_native):
-                selected[key] = points
-
+                selected.append(key)
         return selected
 
-    def set_selected_splines(self, splines: SplineMap):
-        self.local_splines = splines
+    # def set_selected_splines(self, splines: SplineMap):
+    #     self.local_splines = splines
 
-    def iter_spline_projections(
+    def iter_project_on_splines(
         self,
         body_id: int,
+        splines_dict: Iterable[ColumnKey],
         *,
         voxel_size_nm: float = 8.0,
     ) -> Iterator[tuple[ColumnKey, pd.DataFrame]]:
@@ -257,16 +351,16 @@ class bushesamongtrees:
         if body_id not in self.mesh_map:
             raise KeyError(f"No mesh loaded for body ID {body_id}")
 
-        for column_key, spline_points in self.local_splines.items():
+        for column_key in splines_dict:
             yield column_key, self.snap_vertices_to_spline(
                 column_key,
-                body_id,
+                body_id=body_id,
                 voxel_size_nm=voxel_size_nm,
             )
 
     def snap_vertices_to_spline(
         self,
-        spline_key: ColumnKey,
+        col_key: ColumnKey,
         body_id: int,
         voxel_size_nm: float = 8,
     ) -> pd.DataFrame:
@@ -278,7 +372,7 @@ class bushesamongtrees:
         reported in nanometres. Candidate searches and projections are batched
         to bound temporary memory usage.
         """
-        spline_points = np.asarray(self.local_splines[spline_key], dtype=float)
+        spline_points = np.asarray(self.spline_map[col_key], dtype=float)
         neuron = self.mesh_map[body_id]
         vertices = np.asarray(neuron.vertices, dtype=float)
         
@@ -321,11 +415,11 @@ class bushesamongtrees:
         
         # Get nearest spline vertex distance from each vertice as upper bound on the true distance
         nearest_vertex_distances, _ = vertex_tree.query(vertices, workers=-1)
-        segment_midpoints = segment_starts + segment_vectors / 2.0
-        segment_tree = KDTree(segment_midpoints)
         
         # Searching segment midpoints within upper bound plus half the longest
         # segment is guaranteed to include the closest segment.
+        segment_midpoints = segment_starts + segment_vectors / 2.0
+        segment_tree = KDTree(segment_midpoints)
         search_radii = nearest_vertex_distances + segment_lengths.max() / 2.0
 
         nearest_points = np.empty_like(vertices)
@@ -339,11 +433,11 @@ class bushesamongtrees:
             candidate_lists = segment_tree.query_ball_point(
                 chunk_vertices,
                 search_radii[chunk_start:chunk_stop],
-                workers=-1,
+                workers=1,
                 return_sorted=False,
             )
             candidate_counts = np.fromiter(
-                (len(candidates) for candidates in candidate_lists),
+                map(len, candidate_lists),
                 dtype=np.intp,
                 count=len(chunk_vertices),
             )
@@ -356,7 +450,7 @@ class bushesamongtrees:
                 )
 
             candidate_indices = np.fromiter(
-                (index for candidates in candidate_lists for index in candidates),
+                chain.from_iterable(candidate_lists),
                 dtype=np.intp,
                 count=int(candidate_counts.sum()),
             )
@@ -465,6 +559,9 @@ class bushesamongtrees:
         counts, _ = np.histogram(positions, bins=edges)
         return counts, edges
 
+#    def plot_1D_spline_kde():
+        
+
     @staticmethod
     def plot_1D_spline_distribution(
         vertex_projection: pd.DataFrame,
@@ -504,9 +601,12 @@ class bushesamongtrees:
             axis = ax
             figure = axis.figure
 
+        if not bins:
+            # Freedman Diaconis Estimator for bin number
+            bins="fd"
         densities, edges, _ = axis.hist(
             positions,
-            bins=int(bins),
+            bins=bins,
             density=True,
             alpha=0.45,
             label="Vertices",
@@ -517,6 +617,8 @@ class bushesamongtrees:
         axis.set_xlabel("Arclength along spline (nm)")
         axis.set_ylabel("Probability density")
         if kde:
+            if not kde_bandwidth_nm:
+                kde_bandwidth_nm = "silverman"
             estimator = KernelDensity(kernel="gaussian", bandwidth=kde_bandwidth_nm)
             estimator.fit(positions.reshape(-1, 1))
             grid = np.linspace(edges[0], edges[-1], 500).reshape(-1, 1)

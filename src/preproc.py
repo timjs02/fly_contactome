@@ -950,7 +950,7 @@ def fetch_mesh_via_neuprint(c: Client, nl: list[int], lod=0) -> NeuronList:
     Args:
         c (Client): neuprint interface client object
         nl (list[int]): list of body ids to fetch
-        lod: level of detail, keep default = 0 if goal is highest possible
+        lod: level of detail, keep default = 0 if goal is highest detail, higher lod -> less detail
     """
 
     ns = fetch_mesh_neuron(
