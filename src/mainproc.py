@@ -1,4 +1,4 @@
-from typing import Any, Optional, TypeVar
+from typing import Any, Optional, TypeVar, cast
 import logging
 from pathlib import Path
 from collections.abc import Callable, Iterable, Iterator, Sequence, Mapping
@@ -194,7 +194,7 @@ def build_splines(df_pins: pd.DataFrame):
         _type_: _description_
     """
     # Build piecewise linear (k=1) splines for ALL columns to define the global grid
-    spline_dict = {}
+    spline_dict: dict[tuple[int, int, str], np.ndarray] = {}
     single_pin_cols = []
 
     for (hex1, hex2, hemi), group in df_pins.groupby(['hex1', 'hex2', 'hemi']):
