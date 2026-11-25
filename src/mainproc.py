@@ -1,4 +1,4 @@
-from typing import Any, Optional, TypeVar, cast
+from typing import Any, Optional, TypeVar
 import logging
 from pathlib import Path
 from collections.abc import Callable, Iterable, Iterator, Sequence, Mapping
@@ -6,6 +6,13 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from itertools import chain, combinations, product
 from os import cpu_count
+
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from scipy.signal import find_peaks
+from sklearn.neighbors import KernelDensity
 
 import matplotlib.pyplot as plt
 
@@ -24,7 +31,6 @@ from navis import NeuronList, MeshNeuron, TreeNeuron
 import navis.interfaces.neuprint as neu
 import trimesh
 
-# from dataclass import dataclass
 import preproc
 from preproc import RunConfig
 
@@ -33,25 +39,19 @@ logging.basicConfig(level=logging.INFO)
 _ParallelItem = TypeVar("_ParallelItem")
 _ParallelResult = TypeVar("_ParallelResult")
 _PROJECTION_CHUNK_SIZE = 8192
+# Canonical AMISE bandwidth conversion factors relative to a standard Gaussian kernel:
+# scale = (R(K) / mu_2(K)^2)^(1/5) / (4 * pi)^(-1/10)
+_KERNEL_CANONICAL_SCALES: dict[str, float] = {
+    "gaussian": 1.0,
+    "epanechnikov": (60.0 * np.pi) ** 0.1,  # ~2.2138
+    "tophat": (9.0 * np.pi) ** 0.1,         # ~1.3958 (uniform kernel)
+    "triangular": (24.0 * np.pi) ** 0.1,    # ~1.5403
+    "cosine": ((np.pi ** 5) / (16.0 * ((np.pi ** 2 - 8.0) ** 2))) ** 0.1 / ((4.0 * np.pi) ** -0.1),
+}
 
-"""@dataclass(frozen=False)
-class Neuron:
-    # Class representing one neuron
-"""
-
-def get_native_units(real_units: float) -> float:
-        """Convert a nanometer value to the dataset-native units.
-
-        Args:
-            real_units: A distance in nanometers.
-
-        Returns:
-            The distance divided by ``8nm``, in native coordinate units.
-
-        Raises:
-            TypeError: If ``real_units`` is not numeric.
-        """
-        return real_units / 8
+ColumnKey = tuple[int, int, str]
+SplineMap = Mapping[ColumnKey, np.ndarray]
+MeshMap = Mapping[int, MeshNeuron]
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,6 @@ class VerticalBushBoundary:
     upper_xyz_native: np.ndarray
     percentile: float
 
-
 @dataclass(frozen=True)
 class SplinePlaneFrame:
     """Origin and orthonormal axes for a plane normal to a spline tangent."""
@@ -77,7 +76,6 @@ class SplinePlaneFrame:
     axis_v_xyz: np.ndarray
     origin_s_nm: float
 
-
 @dataclass(frozen=True)
 class HorizontalBushBoundary:
     """DBSCAN-selected source vertices and their local plane coordinates."""
@@ -86,7 +84,6 @@ class HorizontalBushBoundary:
     selected_points_uv_nm: np.ndarray
     labels: np.ndarray
     selected_label: int
-
 
 @dataclass(frozen=True)
 class BushMeshResult:
@@ -97,7 +94,6 @@ class BushMeshResult:
     source_face_indices: np.ndarray
     discarded_vertex_count: int
 
-
 @dataclass(frozen=True)
 class AliasingResult:
     """Neighbor-pair alias scores, all-pairs scores, and neighbor summaries."""
@@ -105,6 +101,21 @@ class AliasingResult:
     neighbor_scores: pd.DataFrame
     all_pairs_matrix: pd.DataFrame
     per_column_summary: pd.DataFrame
+
+
+def get_native_units(real_units: float) -> float:
+        """Convert a nanometer value to the dataset-native units.
+
+        Args:
+            real_units: A distance in nanometers.
+
+        Returns:
+            The distance divided by ``8nm``, in native coordinate units.
+
+        Raises:
+            TypeError: If ``real_units`` is not numeric.
+        """
+        return real_units / 8
 
 def pca_tangential_cutoff(
     vertices: np.ndarray,
@@ -398,6 +409,7 @@ def strip_soma_and_cbf_geodesic(
     }
     return cropped_neuron, diagnostics
 
+
 class bushesamongtrees:
     """
     Analyze bush regions relative to column splines.
@@ -411,11 +423,7 @@ class bushesamongtrees:
     intersection, and mesh extraction retains only faces whose vertices all
     satisfy the selected horizontal and vertical bounds.
     """
-
-    ColumnKey = tuple[int, int, str]
-    SplineMap = Mapping[ColumnKey, np.ndarray]
-    MeshMap = Mapping[int, MeshNeuron]
-
+    
     def __init__(self, mesh_map: MeshMap, spline_map: SplineMap) -> None:
         """Store loaded meshes by body ID and splines by column key."""
         if not isinstance(mesh_map, Mapping):
@@ -424,7 +432,7 @@ class bushesamongtrees:
             raise TypeError("spline_map must be a mapping of column keys to splines")
 
         self.mesh_map: dict[int, MeshNeuron] = dict(mesh_map)
-        self.spline_map: dict[tuple[int, int, str], np.ndarray] = dict(
+        self.spline_map: SplineMap = dict(
             spline_map
         )
         #self.local_splines: Mapping[tuple[object, object, str], np.ndarray] = {}
@@ -499,9 +507,6 @@ class bushesamongtrees:
             if np.any(nearest_distances <= padding_native):
                 selected.append(key)
         return selected
-
-    # def set_selected_splines(self, splines: SplineMap):
-    #     self.local_splines = splines
 
     def iter_project_on_splines(
         self,
@@ -721,10 +726,436 @@ class bushesamongtrees:
         edges = np.arange(bin_count + 1, dtype=float) * bin_size_nm
         counts, _ = np.histogram(positions, bins=edges)
         return counts, edges
+  
+    @staticmethod
+    def _compute_bandwidth(
+        positions: np.ndarray,
+        bw: float | str | None = None,
+        kernel: str = "epanechnikov",
+    ) -> float:
+        """Resolve bandwidth from explicit float, 'silverman', or 'scott', scaled for the target kernel."""
+        # Return immediately without rescaling if the caller supplied an explicit numeric bandwidth
+        if isinstance(bw, (int, float)):
+            if bw <= 0:
+                raise ValueError("Bandwidth must be > 0")
+            return float(bw)
 
-#    def plot_1D_spline_kde():
-        
+        # Normalize the rule name and fall back to a 1.0 nm default for single-point inputs
+        method = "silverman" if bw is None else str(bw).lower()
+        n = len(positions)
+        if n < 2:
+            return 1.0
 
+        # Compute sample standard deviation and normalized interquartile range (IQR / 1.34)
+        std = float(np.std(positions, ddof=1))
+        q75, q25 = np.percentile(positions, [75, 25])
+        iqr_scale = float((q75 - q25) / 1.34)
+
+        # Choose the smaller positive scale estimator to resist heavy-tailed outliers
+        spread_candidates = [s for s in (std, iqr_scale) if s > 0]
+        spread = min(spread_candidates) if spread_candidates else 1.0
+
+        # Compute the baseline Gaussian-equivalent 1D plug-in bandwidth
+        if method == "silverman":
+            base_bw = 0.9 * spread * (n ** (-0.2))
+        elif method == "scott":
+            base_bw = 1.059 * spread * (n ** (-0.2))
+        else:
+            raise ValueError(f"Unknown bandwidth method: {bw!r}. Use a float, 'silverman', or 'scott'.")
+
+        # Scale the Gaussian plug-in rule by the canonical AMISE factor for the active kernel
+        kernel_scale = _KERNEL_CANONICAL_SCALES.get(str(kernel).lower(), 1.0)
+        return base_bw * kernel_scale
+   
+    @staticmethod
+    def _fit_kde(
+        positions: np.ndarray,
+        grid: np.ndarray,
+        bandwidth: float,
+        kernel: str = "epanechnikov",
+        reflect: bool = True,
+        lower_bound: float = 0.0,
+        upper_bound: float | None = None,
+    ) -> np.ndarray:
+        """Fit a 1D KDE, optionally reflecting at [lower_bound, upper_bound] to prevent boundary leakage."""
+        # Default the upper reflection boundary to the maximum observed arclength
+        if upper_bound is None:
+            upper_bound = float(positions.max())
+
+        # Use a standard unreflected KDE when reflection is disabled or the spline span is degenerate
+        if not reflect or upper_bound <= lower_bound:
+            kde_model = KernelDensity(kernel=kernel, bandwidth=bandwidth).fit(positions.reshape(-1, 1))
+            return np.exp(kde_model.score_samples(grid))
+
+        # Mirror sample coordinates across both endpoints to prevent boundary probability leakage
+        left_reflected = 2.0 * lower_bound - positions
+        right_reflected = 2.0 * upper_bound - positions
+        augmented = np.concatenate([left_reflected, positions, right_reflected]).reshape(-1, 1)
+
+        # Fit on the tripled dataset and multiply density by 3 to restore unit integral on [lower, upper]
+        kde_model = KernelDensity(kernel=kernel, bandwidth=bandwidth).fit(augmented)
+        density = 3.0 * np.exp(kde_model.score_samples(grid))
+
+        # Clamp any evaluation points outside the physical spline domain to zero density
+        outside_domain = (grid[:, 0] < lower_bound) | (grid[:, 0] > upper_bound)
+        density[outside_domain] = 0.0
+        return density
+ 
+    @staticmethod
+    def _extract_kde_peaks(
+        grid_1d: np.ndarray,
+        density: np.ndarray,
+        bandwidth: float,
+        prominence_ratio: float = 0.1,
+        min_distance_nm: float | None = None,
+    ) -> list[dict]:
+        """
+        Detect local maxima on a 1D KDE curve, including boundary modes at 0 and upper_bound.
+        Returns peaks sorted descending by density.
+        """
+        # Exit early if the density curve is empty or completely flat
+        if len(density) < 2 or density.max() <= 0:
+            return []
+
+        # Convert the minimum physical peak separation (in nm) into discrete grid index steps
+        dx = float(grid_1d[1] - grid_1d[0])
+        min_dist_nm = bandwidth if min_distance_nm is None else min_distance_nm
+        min_dist_steps = max(1, int(round(min_dist_nm / dx))) if dx > 0 else 1
+
+        # Pad both ends with -inf so find_peaks detects maxima sitting directly on the boundaries
+        padded_density = np.concatenate([[-np.inf], density, [-np.inf]])
+        peak_indices, properties = find_peaks(
+            padded_density,
+            prominence=prominence_ratio * float(density.max()),
+            distance=min_dist_steps,
+        )
+        # Shift detected indices back by 1 to undo the left -inf padding
+        peak_indices = peak_indices - 1
+
+        # Collect each peak's arclength position, height, and topographic prominence
+        peaks = []
+        for idx, prom in zip(peak_indices, properties["prominences"]):
+            peaks.append({
+                "arclength_nm": float(grid_1d[idx]),
+                "density": float(density[idx]),
+                "prominence": float(prom),
+            })
+
+        # Rank modes from highest probability density (primary mode) to lowest
+        peaks.sort(key=lambda p: p["density"], reverse=True)
+        return peaks
+
+    @classmethod
+    def dm4_spline_analysis(
+        cls,
+        projections: dict,
+        bid=None,
+        lim=None,
+        bw=None,
+        kernel="epanechnikov",
+        reflect: bool = True,
+        bins=None,
+        kde=True,
+        hist=True,
+        allinone=True,
+        spline_lengths: dict | None = None,
+        prominence_ratio: float = 0.1,
+        min_peak_distance_nm: float | None = None,
+        max_modes_plotted: int = 3,
+        output_dir: str | Path | None = None,
+        file_prefix: str | None = None,
+        fig_format: str = "png",
+        dpi: int = 300,
+        show: bool = True,
+    ) -> pd.DataFrame:
+        """
+        Plot vertex projection distributions, extract dominant modes per spline, and optionally save artifacts.
+        """
+        # Slice the projections mapping if an item limit is set, and validate non-empty input
+        _projections = list(projections.items()) if lim is None else list(projections.items())[:lim + 1]
+        if not _projections:
+            raise ValueError("No spline projections to plot")
+
+        # Extract 1D float NumPy arrays of arclength coordinates for each spline key
+        values = [
+            (colkey, df["arclength_nm"].to_numpy(dtype=float))
+            for colkey, df in _projections
+        ]
+
+        # Initialize deterministic RNG for rug jitter and accumulator lists for peak summaries
+        rng = np.random.default_rng(42)
+        peak_density = 0.0
+        mode_records: list[dict] = []
+
+        # Create either one shared Axes repeated per spline or a 4-column subplot grid
+        if allinone:
+            figure, axes = plt.subplots(figsize=(11, 5))
+            axes_flat = [axes] * len(values)
+        else:
+            ncols = 4
+            nrows = (len(values) + ncols - 1) // ncols
+            figure, axes = plt.subplots(
+                nrows, ncols,
+                figsize=(5 * ncols, 4 * nrows),
+                squeeze=False,
+            )
+            axes_flat = list(axes.flat)
+
+        # Iterate through each spline dataset and its target Matplotlib Axes
+        for ax, (colkey, positions) in zip(axes_flat, values):
+            if len(positions) == 0:
+                continue
+
+            # Reset vertical scale tracking per subplot when splines do not share an axis
+            if not allinone:
+                peak_density = 0.0
+
+            # Reserve one consistent color from the cycle for this spline's histogram, KDE, and rug
+            series_color = ax._get_lines.get_next_color()
+
+            # Determine the physical [0, L] domain using known spline lengths or sample maxima
+            lower_bound = 0.0
+            upper_bound = (
+                float(spline_lengths[colkey])
+                if (spline_lengths is not None and colkey in spline_lengths)
+                else float(positions.max())
+            )
+
+            # Resolve bandwidth early so unreflected grids can pad smoothly past the endpoints
+            kde_bw = cls._compute_bandwidth(positions, bw=bw, kernel=str(kernel)) if kde else np.nan
+            grid_pad = 0.0 if reflect else (kde_bw if kde else 1.5)
+            grid_1d = np.linspace(lower_bound - grid_pad, upper_bound + grid_pad, 500)
+            grid = grid_1d.reshape(-1, 1)
+
+            hist_mode_nm = np.nan
+            hist_mode_density = np.nan
+
+            if hist:
+                # Default to Freedman-Diaconis binning and suppress duplicate legend labels in overlay mode
+                hist_bins = "fd" if bins is None else bins
+                hist_label = "_nolegend_" if (allinone and kde) else f"Hist ({colkey})"
+                mode_label = "_nolegend_" if allinone else "Hist mode"
+
+                # Render normalized probability density histogram aligned to [lower_bound, upper_bound]
+                densities, edges, _ = ax.hist(
+                    positions,
+                    bins=hist_bins,
+                    range=(lower_bound, upper_bound) if upper_bound > lower_bound else None,
+                    density=True,
+                    color=series_color,
+                    alpha=0.30 if allinone else 0.40,
+                    label=hist_label,
+                )
+
+                # Locate the midpoint of the tallest histogram bin
+                mode_index = int(np.argmax(densities))
+                hist_mode_nm = float((edges[mode_index] + edges[mode_index + 1]) / 2.0)
+                hist_mode_density = float(densities[mode_index])
+
+                # Draw a dashed vertical line at the histogram mode only when KDE is turned off
+                if not kde:
+                    ax.axvline(
+                        hist_mode_nm,
+                        linestyle="--",
+                        color=series_color,
+                        alpha=0.8,
+                        label=mode_label,
+                    )
+                peak_density = max(peak_density, float(densities.max()))
+
+            if kde:
+                # Evaluate either the boundary-reflected or standard unreflected KDE on the grid
+                density = cls._fit_kde(
+                    positions=positions,
+                    grid=grid,
+                    bandwidth=kde_bw,
+                    kernel=str(kernel),
+                    reflect=reflect,
+                    lower_bound=lower_bound,
+                    upper_bound=upper_bound,
+                )
+
+                # Extract prominent local maxima from the smooth KDE curve
+                peaks = cls._extract_kde_peaks(
+                    grid_1d=grid_1d,
+                    density=density,
+                    bandwidth=kde_bw,
+                    prominence_ratio=prominence_ratio,
+                    min_distance_nm=min_peak_distance_nm,
+                )
+
+                # Format the curve legend entry with bandwidth and primary mode location
+                primary_mode_str = f", mode={peaks[0]['arclength_nm']:.1f} nm" if peaks else ""
+                kde_label = (
+                    f"{colkey} (bw={kde_bw:.1f} nm{primary_mode_str})"
+                    if allinone
+                    else f"KDE (bw={kde_bw:.1f} nm, {kernel})"
+                )
+                # Plot the smooth KDE density profile
+                ax.plot(
+                    grid_1d,
+                    density,
+                    color=series_color,
+                    linewidth=1.8,
+                    label=kde_label,
+                )
+
+                # Annotate the top-ranked modes directly on the KDE curve
+                for rank, peak in enumerate(peaks[:max_modes_plotted], start=1):
+                    is_primary = rank == 1
+                    ax.plot(
+                        peak["arclength_nm"],
+                        peak["density"],
+                        marker="o" if is_primary else "d",
+                        markersize=6 if is_primary else 4.5,
+                        color=series_color,
+                        markeredgecolor="white",
+                        markeredgewidth=0.8,
+                        zorder=5,
+                        label=(
+                            f"Mode {rank}: {peak['arclength_nm']:.1f} nm"
+                            if not allinone
+                            else "_nolegend_"
+                        ),
+                    )
+                    # Drop a vertical dotted guide line from the primary mode to the x-axis
+                    if is_primary:
+                        ax.vlines(
+                            peak["arclength_nm"],
+                            ymin=0,
+                            ymax=peak["density"],
+                            linestyles=":",
+                            colors=series_color,
+                            alpha=0.75,
+                            label="_nolegend_",
+                        )
+
+                # Append all detected KDE peaks to the output records table
+                for rank, peak in enumerate(peaks, start=1):
+                    mode_records.append({
+                        "bid": bid,
+                        "colkey": colkey,
+                        "mode_rank": rank,
+                        "arclength_nm": peak["arclength_nm"],
+                        "normalized_arclength": (
+                            peak["arclength_nm"] / upper_bound if upper_bound > 0 else np.nan
+                        ),
+                        "density": peak["density"],
+                        "prominence": peak["prominence"],
+                        "bandwidth_nm": kde_bw,
+                        "kernel": str(kernel),
+                        "reflect": reflect,
+                        "n_vertices": len(positions),
+                    })
+
+                peak_density = max(peak_density, float(density.max()))
+
+            elif hist:
+                # Record the single histogram bin mode when KDE estimation is disabled
+                mode_records.append({
+                    "bid": bid,
+                    "colkey": colkey,
+                    "mode_rank": 1,
+                    "arclength_nm": hist_mode_nm,
+                    "normalized_arclength": (
+                        hist_mode_nm / upper_bound if upper_bound > 0 else np.nan
+                    ),
+                    "density": hist_mode_density,
+                    "prominence": np.nan,
+                    "bandwidth_nm": np.nan,
+                    "kernel": "none",
+                    "reflect": False,
+                    "n_vertices": len(positions),
+                })
+
+            # Subsample up to 500 vertices and jitter them below y=0 as a 1D rug strip
+            sampled = rng.choice(positions, size=min(500, len(positions)), replace=False)
+            y_lim = -0.12 * peak_density if peak_density > 0 else -0.05
+            y = rng.uniform(y_lim, 0, size=len(sampled))
+            ax.plot(
+                sampled,
+                y,
+                linestyle="None",
+                marker="+",
+                color=series_color,
+                alpha=0.5,
+                markersize=3,
+                label="_nolegend_",
+            )
+
+            # Configure axis labels, vertical headroom, and background grid
+            ax.set_xlabel("Arclength along spline (nm)")
+            ax.set_ylabel("Probability density")
+            if peak_density > 0:
+                ax.set_ylim(bottom=y_lim, ymax=peak_density * 1.15)
+            ax.grid(True, alpha=0.3)
+
+            # Add per-panel title and internal legend when plotting in grid mode
+            if not allinone:
+                ax.set_title(str(colkey))
+                ax.legend(fontsize="small", frameon=True)
+
+        # Assemble the mode summary DataFrame prior to legend formatting so summary stats are available
+        modes_df = pd.DataFrame(mode_records)
+
+        if allinone:
+            # Format plot title and legend header to display the active KDE kernel, reflection state, and mode stats
+            ax = axes_flat[0]
+            reflect_str = ", reflected" if reflect else ", unreflected"
+            kernel_tag = f" [kernel={kernel}{reflect_str}]" if kde else ""
+            base_title = f"Spline Projections (bid={bid})" if bid is not None else "All Spline Projections"
+            ax.set_title(f"{base_title}{kernel_tag}")
+
+            legend_title = f"Spline (Bandwidth, Primary Mode) — {kernel}" if kde else "Spline (Histogram)"
+            if not modes_df.empty and "mode_rank" in modes_df.columns:
+                primary_modes = modes_df.loc[modes_df["mode_rank"] == 1, "arclength_nm"].dropna()
+                if not primary_modes.empty:
+                    legend_title += (
+                        f"\nPrimary Mode — Min: {primary_modes.min():.1f} nm | "
+                        f"Med: {primary_modes.median():.1f} nm | "
+                        f"Max: {primary_modes.max():.1f} nm"
+                    )
+
+            # Place a multi-column external legend outside the right edge of the shared plot
+            legend_cols = 2 if len(values) > 12 else 1
+            ax.legend(
+                title=legend_title,
+                bbox_to_anchor=(1.02, 1.0),
+                loc="upper left",
+                borderaxespad=0.0,
+                ncol=legend_cols,
+                fontsize="small",
+            )
+        else:
+            # Hide any unused trailing subplot cells in the last grid row
+            for ax in axes_flat[len(values):]:
+                ax.set_visible(False)
+
+        # Adjust subplot spacing before exporting or displaying
+        figure.tight_layout()
+
+        if output_dir is not None:
+            # Create output directory and build standardized artifact filenames
+            out_path = Path(output_dir)
+            out_path.mkdir(parents=True, exist_ok=True)
+            layout_tag = "allinone" if allinone else "grid"
+            stem = file_prefix or (f"mesh_analysis_{bid}_{layout_tag}" if bid is not None else f"mesh_analysis_{layout_tag}")
+
+            # Export the figure (preserving external legends) and write the mode table to CSV
+            fig_path = out_path / f"{stem}.{fig_format.lstrip('.')}"
+            csv_path = out_path / f"{stem}_modes.csv"
+            figure.savefig(fig_path, dpi=dpi, bbox_inches="tight")
+            modes_df.to_csv(csv_path, index=False)
+
+        # Display interactively or close the figure buffer to prevent RAM leaks in batch loops
+        if show:
+            plt.show()
+        else:
+            plt.close(figure)
+
+        return modes_df  
+    
+    """
     @staticmethod
     def plot_1D_spline_distribution(
         vertex_projection: pd.DataFrame,
@@ -734,11 +1165,12 @@ class bushesamongtrees:
         kde_bandwidth_nm: float | None = None,
         ax: Any | None = None,
     ) -> tuple[Any, Any]:
-        """Plot vertex arclength density with an optional fixed-bandwidth KDE.
+        #
+        # Plot vertex arclength density with an optional fixed-bandwidth KDE.
 
-        Matplotlib determines the bin width and edges from ``bins`` and the
-        range of the vertex arclength values.
-        """
+        # Matplotlib determines the bin width and edges from ``bins`` and the
+        # range of the vertex arclength values.
+        # 
         positions = vertex_projection["arclength_nm"].to_numpy(dtype=float)
         if (
             isinstance(bins, bool)
@@ -793,6 +1225,7 @@ class bushesamongtrees:
         axis.legend()
         axis.set_title(f"Vertex distribution along spline (bins={int(bins)})")
         return figure, axis
+    """
 
     @staticmethod
     def find_vertical_bush_boundary(
