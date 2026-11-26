@@ -846,7 +846,7 @@ class bushesamongtrees:
         return peaks
 
     @classmethod
-    def dm4_spline_analysis(
+    def dm4_spline_projection_distribution(
         cls,
         projections: dict,
         bid=None,
