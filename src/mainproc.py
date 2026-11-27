@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from itertools import chain, combinations, product
 from os import cpu_count
+import navis.interfaces.neuprint as neu
 from navis.interfaces.neuprint import Client, fetch_mesh_neuron
 from time import perf_counter
 
@@ -2184,7 +2185,7 @@ class NeuronDetection(NeuronProcessing):
     def find_nearby_neurons(self, bodyId: int, threshold_nm: float):
         """Find neurons near a given neuron."""
 
-
+    
 class NeuronComp(NeuronProcessing):
     """Contact calculations for neuron meshes.
 
@@ -2203,11 +2204,11 @@ class NeuronComp(NeuronProcessing):
     
     def __init__(
         self,
-        meshdir1: Path | None = None,
-        meshdir2: Path | None = None,
-        neuprint_use: bool | None = True,
-            neulist_a: dict[int, MeshNeuron] | None = None,
-            neulist_b: dict[int, MeshNeuron] | None = None,
+        load_dir: bool = False,
+            meshdir1: Path | None = None,
+            meshdir2: Path | None = None,
+        neulist_a: dict[int, MeshNeuron] | None = None,
+        neulist_b: dict[int, MeshNeuron] | None = None,
         same_type: bool = False,
         run_conf: RunConfig | None = None,
         base_res: float = 8.0,
@@ -2230,20 +2231,8 @@ class NeuronComp(NeuronProcessing):
         self.mesh_verts2: dict[int, np.ndarray]
         self.RunConfig = run_conf
         
-        if neuprint_use:
-            if not (neulist_a or neulist_b):
-                raise ValueError("missing neulist args")        
-            
-            if neulist_a:
-                self.id_meshobj_map_a: dict[int, MeshNeuron] = neulist_a
-                if same_type:
-                    self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_a
-                    self._convertNlToArray("b", neulist_a)
-                elif neulist_b:
-                    self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_b
-                    self._convertNlToArray("b", neulist_b)
-
-        else:
+        # TODO: improve loading flow
+        if load_dir:
             self.meshpaths1 = preproc.get_all_mesh_paths(meshdir1)
             if same_type and not (meshdir1 and meshdir2
                 and Path(meshdir1).expanduser().resolve() == Path(meshdir2).expanduser().resolve()):
@@ -2261,6 +2250,20 @@ class NeuronComp(NeuronProcessing):
                 if same_type
                 else preproc.preload_meshes(self.meshpaths2)
             )
+            
+        else:
+            if not (neulist_a or neulist_b):
+                raise ValueError("missing neulist args")        
+    
+            if neulist_a:
+                self.id_meshobj_map_a: dict[int, MeshNeuron] = neulist_a
+                self._convertNlToArray("a", neulist_a)
+                if same_type:
+                    self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_a
+                    self._convertNlToArray("b", neulist_a)
+                elif neulist_b:
+                    self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_b
+                    self._convertNlToArray("b", neulist_b)
         
         self.meshbounds1 = preproc.preload_meshbounds(self.mesh_verts1)
         self.meshbounds2 = (
@@ -2285,9 +2288,9 @@ class NeuronComp(NeuronProcessing):
         Raises:
             ValueError: If the target is not 'a' or 'b'.
         """
-        if target == "a":
+        if target.startswith("a"):
             self.mesh_verts1 = {bid: mesh.vertices for bid, mesh in neulist.items()}
-        elif target == "b":
+        elif target.startswith("b"):
             self.mesh_verts2 = {bid: mesh.vertices for bid, mesh in neulist.items()}
         else:
             raise ValueError("target must be 'a' or 'b'")
@@ -2302,7 +2305,7 @@ class NeuronComp(NeuronProcessing):
     def get_meshverts2(self):
         return self.mesh_verts2
 
-    @classmethod
+    """    @classmethod
     def from_neurons(
         cls,
         neurons1: Mapping[int, MeshNeuron],
@@ -2310,25 +2313,25 @@ class NeuronComp(NeuronProcessing):
         *,
         base_res: float = 8.0,
     ) -> "NeuronComp":
-        """Prepare the existing contact engine from in-memory navis meshes.
+        # Prepare the existing contact engine from in-memory navis meshes.
 
-        Registry keys and neuron IDs must be matching integers. Every mesh must
-        declare the same isotropic scale as ``base_res``; no coordinates, faces
-        or dtypes are converted here. For a NeuronList use ``{n.id: n for n in
-        neurons}`` after checking that IDs are unique.
+        # Registry keys and neuron IDs must be matching integers. Every mesh must
+        # declare the same isotropic scale as ``base_res``; no coordinates, faces
+        # or dtypes are converted here. For a NeuronList use ``{n.id: n for n in
+        # neurons}`` after checking that IDs are unique.
 
-        Mesh objects/arrays are borrowed, not copied. Treat their geometry and
-        units as read-only while this comparison is in use. After transforming,
-        processing or rescaling geometry, discard old contact indices and build
-        a new comparison with this factory; external caches cannot auto-update.
-        The mappings themselves are shallow snapshots.
+        # Mesh objects/arrays are borrowed, not copied. Treat their geometry and
+        # units as read-only while this comparison is in use. After transforming,
+        # processing or rescaling geometry, discard old contact indices and build
+        # a new comparison with this factory; external caches cannot auto-update.
+        # The mappings themselves are shallow snapshots.
 
-        Omitting ``neurons2`` or supplying the same mapping shares both sides'
-        objects, vertices, bounds and trees. Both cohorts must be nonempty.
-        Mesh paths are empty for this in-memory API; the directory constructor
-        and runner CLI remain unchanged. Bounds use vertices only, not attached
-        connectors. Scientific methods and threshold semantics are unchanged.
-        """
+        # Omitting ``neurons2`` or supplying the same mapping shares both sides'
+        # objects, vertices, bounds and trees. Both cohorts must be nonempty.
+        # Mesh paths are empty for this in-memory API; the directory constructor
+        # and runner CLI remain unchanged. Bounds use vertices only, not attached
+        # connectors. Scientific methods and threshold semantics are unchanged.
+        
         scale = preproc._validate_mesh_scale(base_res)
         if not isinstance(neurons1, Mapping) or (
             neurons2 is not None and not isinstance(neurons2, Mapping)
@@ -2366,7 +2369,7 @@ class NeuronComp(NeuronProcessing):
         if same_set:
             comparison.meshpaths2 = comparison.meshpaths1
         return comparison
-
+    """
     def get_vertices(
         self, body_id: int, indices:np.ndarray | None = None, *args, **kwargs
     ) ->np.ndarray:
@@ -2857,8 +2860,8 @@ class NeuronComp(NeuronProcessing):
             res.update({"frac_adj_b": frac_adj_b})
             
         if "save_adj_vertices" in analysis_criteria:
-            res.update({"save_adj_vertices_a": self.mesh_verts1[body_id_a][indices_a]})
-            res.update({"save_adj_vertices_b": self.mesh_verts2[body_id_b][indices_b]})
+            res.update({"adj_vertices_a": self.mesh_verts1[body_id_a][indices_a]})
+            res.update({"adj_vertices_b": self.mesh_verts2[body_id_b][indices_b]})
             
         if "mesh_density" in analysis_criteria:
             # PRECONDITION: WATERTIGHT MESH
