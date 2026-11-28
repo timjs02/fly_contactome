@@ -1900,17 +1900,17 @@ class bushesamongtrees:
         )
 
     @staticmethod
-    def get_bush_verts(
+    def get_bush_from_boundaries(
         horizontal_boundary: HorizontalBushBoundary,
         vertical_boundary: VerticalBushBoundary,
-        vertex_projection: pd.DataFrame,
         neuron: MeshNeuron,
+        vertex_projection: pd.DataFrame | None = None,
     ) -> BushMeshResult:
-        """Crop a mesh to both boundaries, retaining only fully enclosed faces.
+        """Crop a mesh to the bush boundary, retaining only fully enclosed faces.
 
-        A triangle is kept only when all three of its source vertices belong to
-        the selected horizontal DBSCAN cluster and vertical arclength interval.
-        The source mesh is not modified.
+        Accepts either a pre-filtered subset DataFrame (such as ``close``, where
+        vertical bounds were already applied before DBSCAN) or a full-mesh
+        ``vertex_projection`` DataFrame. The source mesh is not modified.
         """
         vertices = np.asarray(neuron.vertices, dtype=float)
         faces = np.asarray(neuron.faces)
@@ -1926,33 +1926,9 @@ class bushesamongtrees:
             or not np.issubdtype(faces.dtype, np.integer)
         ):
             raise ValueError("neuron.faces must be an integer array with shape (M, 3)")
-        if (
-            len(faces) == 0
-            or faces.min() < 0
-            or faces.max() >= len(vertices)
-        ):
+        if len(faces) == 0 or faces.min() < 0 or faces.max() >= len(vertices):
             raise ValueError("neuron.faces must reference valid, non-empty vertices")
-        required = {"vertex_index", "arclength_nm"}
-        missing = required - set(vertex_projection.columns)
-        if missing:
-            raise ValueError(f"vertex_projection is missing columns: {sorted(missing)}")
-        raw_vertex_indices = vertex_projection["vertex_index"].to_numpy()
-        if not np.issubdtype(raw_vertex_indices.dtype, np.integer):
-            raise ValueError("vertex_projection vertex_index values must be integers")
-        if not (
-            math.isfinite(vertical_boundary.lower_s_nm)
-            and math.isfinite(vertical_boundary.upper_s_nm)
-            and vertical_boundary.lower_s_nm <= vertical_boundary.upper_s_nm
-        ):
-            raise ValueError("vertical boundary arclength limits must be finite and ordered")
 
-        vertex_indices = raw_vertex_indices.astype(np.intp, copy=False)
-        if (
-            len(vertex_indices) != len(vertices)
-            or not np.array_equal(vertex_indices, np.arange(len(vertices)))
-        ):
-            raise ValueError("vertex_projection must include source mesh vertices in index order")
-        horizontal_mask = np.zeros(len(vertices), dtype=bool)
         raw_selected_horizontal = np.asarray(horizontal_boundary.selected_vertex_indices)
         if raw_selected_horizontal.ndim != 1 or not np.issubdtype(
             raw_selected_horizontal.dtype,
@@ -1960,20 +1936,36 @@ class bushesamongtrees:
         ):
             raise ValueError("horizontal boundary vertex indices must be a 1D integer array")
         selected_horizontal = raw_selected_horizontal.astype(np.intp, copy=False)
-        if (
-            len(selected_horizontal)
-            and (selected_horizontal.min() < 0 or selected_horizontal.max() >= len(vertices))
+        if len(selected_horizontal) and (
+            selected_horizontal.min() < 0 or selected_horizontal.max() >= len(vertices)
         ):
             raise ValueError("horizontal boundary contains invalid source vertex indices")
-        horizontal_mask[selected_horizontal] = True
-        arclength_nm = vertex_projection["arclength_nm"].to_numpy(dtype=float)
-        if not np.isfinite(arclength_nm).all():
-            raise ValueError("vertex_projection arclength values must all be finite")
-        vertical_mask = (
-            (arclength_nm >= vertical_boundary.lower_s_nm)
-            & (arclength_nm <= vertical_boundary.upper_s_nm)
-        )
-        selected_vertex_mask = horizontal_mask & vertical_mask
+
+        selected_vertex_mask = np.zeros(len(vertices), dtype=bool)
+        selected_vertex_mask[selected_horizontal] = True
+
+        # If a subset (e.g. `close`) or full projection DataFrame is provided, also enforce vertical bounds
+        if vertex_projection is not None:
+            required = {"vertex_index", "arclength_nm"}
+            missing = required - set(vertex_projection.columns)
+            if missing:
+                raise ValueError(f"vertex_projection is missing columns: {sorted(missing)}")
+
+            v_idx = vertex_projection["vertex_index"].to_numpy(dtype=np.intp)
+            arc_nm = vertex_projection["arclength_nm"].to_numpy(dtype=float)
+            if len(v_idx) and (v_idx.min() < 0 or v_idx.max() >= len(vertices)):
+                raise ValueError("vertex_projection contains out-of-range vertex indices")
+            if not np.isfinite(arc_nm).all():
+                raise ValueError("vertex_projection arclength values must all be finite")
+
+            in_vertical = (arc_nm >= vertical_boundary.lower_s_nm) & (
+                arc_nm <= vertical_boundary.upper_s_nm
+            )
+            vertical_mask = np.zeros(len(vertices), dtype=bool)
+            vertical_mask[v_idx[in_vertical]] = True
+            selected_vertex_mask &= vertical_mask
+
+        # Retain only faces where all 3 vertices belong to the selected bush subset
         selected_face_mask = selected_vertex_mask[faces].all(axis=1)
         source_face_indices = np.flatnonzero(selected_face_mask)
         if len(source_face_indices) == 0:
@@ -2001,7 +1993,6 @@ class bushesamongtrees:
             source_face_indices=source_face_indices,
             discarded_vertex_count=len(vertices) - len(source_vertex_indices),
         )
-
 
 class NeuronProcessing:
     """Handle unit conversion and neuron annotation lookups (online and local).
