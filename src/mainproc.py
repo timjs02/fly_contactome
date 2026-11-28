@@ -1355,160 +1355,147 @@ class bushesamongtrees:
 
         return modes_df  
     
-    """
-    @staticmethod
-    def plot_1D_spline_distribution(
-        vertex_projection: pd.DataFrame,
-        *,
-        bins: int = 10,
-        kde: bool = False,
-        kde_bandwidth_nm: float | None = None,
-        ax: Any | None = None,
-    ) -> tuple[Any, Any]:
-        #
-        # Plot vertex arclength density with an optional fixed-bandwidth KDE.
-
-        # Matplotlib determines the bin width and edges from ``bins`` and the
-        # range of the vertex arclength values.
-        # 
-        positions = vertex_projection["arclength_nm"].to_numpy(dtype=float)
-        if (
-            isinstance(bins, bool)
-            or not isinstance(bins, (int, np.integer))
-            or bins <= 0
-        ):
-            raise ValueError("bins must be a positive integer")
-        if "arclength_nm" not in vertex_projection:
-            raise ValueError("vertex_projection must contain 'arclength_nm'")
-        if len(positions) == 0 or not np.isfinite(positions).all():
-            raise ValueError("vertex_projection must contain finite arclength values")
-        if np.any(positions < 0):
-            raise ValueError("arclength_nm values must be non-negative")
-        if kde and (
-            kde_bandwidth_nm is None
-            or not math.isfinite(kde_bandwidth_nm)
-            or kde_bandwidth_nm <= 0
-        ):
-            raise ValueError("kde_bandwidth_nm must be finite and positive when kde=True")
-        if ax is None:
-            figure, axis = plt.subplots()
-        else:
-            axis = ax
-            figure = axis.figure
-
-        if not bins:
-            # Freedman Diaconis Estimator for bin number
-            bins="fd"
-        densities, edges, _ = axis.hist(
-            positions,
-            bins=bins,
-            density=True,
-            alpha=0.45,
-            label="Vertices",
-        )
-        mode_index = int(np.argmax(densities))
-        mode_s_nm = (edges[mode_index] + edges[mode_index + 1]) / 2.0
-        axis.axvline(mode_s_nm, color="tab:red", linestyle="--", label="Histogram mode")
-        axis.set_xlabel("Arclength along spline (nm)")
-        axis.set_ylabel("Probability density")
-        if kde:
-            if not kde_bandwidth_nm:
-                kde_bandwidth_nm = "silverman"
-            estimator = KernelDensity(kernel="gaussian", bandwidth=kde_bandwidth_nm)
-            estimator.fit(positions.reshape(-1, 1))
-            grid = np.linspace(edges[0], edges[-1], 500).reshape(-1, 1)
-            axis.plot(
-                grid[:, 0],
-                np.exp(estimator.score_samples(grid)),
-                label=f"Gaussian KDE (bandwidth={kde_bandwidth_nm:g} nm)",
-            )
-        axis.legend()
-        axis.set_title(f"Vertex distribution along spline (bins={int(bins)})")
-        return figure, axis
-    """
-
     @staticmethod
     def find_vertical_bush_boundary(
         vertex_projection: pd.DataFrame,
         spline_points: np.ndarray,
         *,
         voxel_size_nm: float,
-        bin_size_nm: float = 100.0,
-        percentile: float = 95.0,
+        density_threshold_ratio: float = 0.25,
+        bw: float | str | None = "silverman",
+        kernel: str = "epanechnikov",
+        reflect: bool = True,
+        grid_step_nm: float = 5.0,
+        prominence_ratio: float = 0.1,
+        stop_at_local_min: bool = True,
     ) -> VerticalBushBoundary:
-        """Find the smallest histogram-bin interval around the global mode that
-        contains the requested fraction of projected vertices.
+        """Find the main-mode arclength interval bounded by a relative KDE density cutoff.
+    
+        Evaluates a boundary-reflected 1D KDE along the spline, locates the primary
+        density mode, and walks outward left and right until density drops below
+        ``density_threshold_ratio * peak_density`` (or hits a local valley if
+        ``stop_at_local_min=True``).
         """
-        if not math.isfinite(percentile) or not 0 < percentile <= 100:
-            raise ValueError("percentile must be greater than 0 and at most 100")
-        if not math.isfinite(voxel_size_nm) or voxel_size_nm <= 0:
-            raise ValueError("voxel_size_nm must be a finite positive number")
+        if not math.isfinite(density_threshold_ratio) or not 0 < density_threshold_ratio < 1:
+            raise ValueError("density_threshold_ratio must be strictly between 0 and 1")
+        if not math.isfinite(grid_step_nm) or grid_step_nm <= 0:
+            raise ValueError("grid_step_nm must be a finite positive number")
+        if "arclength_nm" not in vertex_projection:
+            raise ValueError("vertex_projection must contain 'arclength_nm'")
+    
+        positions = vertex_projection["arclength_nm"].to_numpy(dtype=float)
+        if len(positions) == 0 or not np.isfinite(positions).all():
+            raise ValueError("vertex_projection must contain finite arclength values")
+        if np.any(positions < 0):
+            raise ValueError("arclength_nm values must be non-negative")
+    
         spline_points = np.asarray(spline_points, dtype=float)
-        if (
-            spline_points.ndim != 2
-            or spline_points.shape[1] != 3
-            or len(spline_points) < 2
-            or not np.isfinite(spline_points).all()
-        ):
-            raise ValueError("spline_points must be a finite array with shape (N, 3), N >= 2")
-        counts, edges = bushesamongtrees._histogram_1d(vertex_projection, bin_size_nm)
-        mode_index = int(np.argmax(counts))
-        target_count = math.ceil(counts.sum() * percentile / 100.0)
-        cumulative = np.concatenate(([0], np.cumsum(counts)))
-        best_interval: tuple[int, int, int] | None = None
-
-        for lower_index in range(mode_index + 1):
-            # For each possible lower edge, find the first upper edge that
-            # contains enough observations while still including the mode bin.
-            required_prefix = cumulative[lower_index] + target_count
-            upper_prefix_index = int(np.searchsorted(cumulative, required_prefix))
-            upper_index = max(mode_index, upper_prefix_index - 1)
-            if upper_index >= len(counts):
-                continue
-            width = upper_index - lower_index
-            center_offset = abs((lower_index + upper_index) / 2.0 - mode_index)
-            interval = (width, lower_index, upper_index)
-            if best_interval is None:
-                best_interval = interval
-            else:
-                best_center_offset = abs(
-                    (best_interval[1] + best_interval[2]) / 2.0 - mode_index
-                )
-                if (width, center_offset, lower_index) < (
-                    best_interval[0],
-                    best_center_offset,
-                    best_interval[1],
-                ):
-                    best_interval = interval
-
-        if best_interval is None:
-            raise RuntimeError("Could not find a vertex-mass interval around the histogram mode")
-        _, lower_index, upper_index = best_interval
-        spline_length_nm = float(
-            np.linalg.norm(np.diff(np.asarray(spline_points, dtype=float), axis=0), axis=1).sum()
-            * voxel_size_nm
+        spline_length_nm = bushesamongtrees._spline_length_nm(spline_points, voxel_size_nm)
+        if spline_length_nm <= 0:
+            raise ValueError("spline_points must span a positive total length")
+    
+        # Handle degenerate single-vertex or zero-spread edge cases cleanly
+        if len(positions) < 2 or np.ptp(positions) == 0.0:
+            mode_s_nm = float(np.clip(positions[0], 0.0, spline_length_nm))
+            mode_xyz, _ = bushesamongtrees._point_and_tangent_at_arclength(
+                spline_points, mode_s_nm, voxel_size_nm
+            )
+            return VerticalBushBoundary(
+                mode_s_nm=mode_s_nm,
+                lower_s_nm=mode_s_nm,
+                upper_s_nm=mode_s_nm,
+                mode_xyz_native=mode_xyz,
+                lower_xyz_native=mode_xyz.copy(),
+                upper_xyz_native=mode_xyz.copy(),
+                percentile=100.0,
+            )
+    
+        # Evaluate reflected 1D KDE over the physical [0, spline_length_nm] domain
+        n_grid = max(50, int(math.ceil(spline_length_nm / grid_step_nm)) + 1)
+        grid_1d = np.linspace(0.0, spline_length_nm, n_grid)
+        grid = grid_1d.reshape(-1, 1)
+    
+        kde_bw = bushesamongtrees._compute_bandwidth(positions, bw=bw, kernel=kernel)
+        density = bushesamongtrees._fit_kde(
+            positions=positions,
+            grid=grid,
+            bandwidth=kde_bw,
+            kernel=kernel,
+            reflect=reflect,
+            lower_bound=0.0,
+            upper_bound=spline_length_nm,
         )
-        mode_s_nm = min(
-            float((edges[mode_index] + edges[mode_index + 1]) / 2.0),
-            spline_length_nm,
+    
+        peaks = bushesamongtrees._extract_kde_peaks(
+            grid_1d=grid_1d,
+            density=density,
+            bandwidth=kde_bw,
+            prominence_ratio=prominence_ratio,
         )
-        lower_s_nm = min(float(edges[lower_index]), spline_length_nm)
-        upper_s_nm = min(float(edges[upper_index + 1]), spline_length_nm)
+    
+        if peaks:
+            mode_s_nm = float(peaks[0]["arclength_nm"])
+            mode_idx = int(np.argmin(np.abs(grid_1d - mode_s_nm)))
+        else:
+            mode_idx = int(np.argmax(density))
+            mode_s_nm = float(grid_1d[mode_idx])
+    
+        cutoff_density = float(density[mode_idx]) * density_threshold_ratio
+    
+        # Walk left from primary mode until density drops below cutoff (or hits a valley)
+        lower_idx = mode_idx
+        while lower_idx > 0:
+            next_idx = lower_idx - 1
+            if density[next_idx] < cutoff_density:
+                break
+            if stop_at_local_min and density[next_idx] > density[lower_idx]:
+                break
+            lower_idx = next_idx
+    
+        # Walk right from primary mode until density drops below cutoff (or hits a valley)
+        upper_idx = mode_idx
+        last_idx = len(grid_1d) - 1
+        while upper_idx < last_idx:
+            next_idx = upper_idx + 1
+            if density[next_idx] < cutoff_density:
+                break
+            if stop_at_local_min and density[next_idx] > density[upper_idx]:
+                break
+            upper_idx = next_idx
+    
+        # Linearly interpolate exact threshold crossings when not stopped by a boundary/valley
+        if lower_idx > 0 and density[lower_idx - 1] < cutoff_density <= density[lower_idx]:
+            denom = density[lower_idx] - density[lower_idx - 1]
+            alpha = (cutoff_density - density[lower_idx - 1]) / denom if denom > 0 else 1.0
+            lower_s_nm = float(grid_1d[lower_idx - 1] + alpha * (grid_1d[lower_idx] - grid_1d[lower_idx - 1]))
+        else:
+            lower_s_nm = float(grid_1d[lower_idx])
+    
+        if upper_idx < last_idx and density[upper_idx + 1] < cutoff_density <= density[upper_idx]:
+            denom = density[upper_idx] - density[upper_idx + 1]
+            alpha = (density[upper_idx] - cutoff_density) / denom if denom > 0 else 0.0
+            upper_s_nm = float(grid_1d[upper_idx] + alpha * (grid_1d[upper_idx + 1] - grid_1d[upper_idx]))
+        else:
+            upper_s_nm = float(grid_1d[upper_idx])
+    
+        lower_s_nm = float(np.clip(lower_s_nm, 0.0, spline_length_nm))
+        upper_s_nm = float(np.clip(upper_s_nm, 0.0, spline_length_nm))
+        mode_s_nm = float(np.clip(mode_s_nm, lower_s_nm, upper_s_nm))
+    
+        captured_frac = float(
+            np.mean((positions >= lower_s_nm) & (positions <= upper_s_nm)) * 100.0
+        )
+    
         mode_xyz, _ = bushesamongtrees._point_and_tangent_at_arclength(
-            spline_points,
-            mode_s_nm,
-            voxel_size_nm,
+            spline_points, mode_s_nm, voxel_size_nm
         )
         lower_xyz, _ = bushesamongtrees._point_and_tangent_at_arclength(
-            spline_points,
-            lower_s_nm,
-            voxel_size_nm,
+            spline_points, lower_s_nm, voxel_size_nm
         )
         upper_xyz, _ = bushesamongtrees._point_and_tangent_at_arclength(
-            spline_points,
-            upper_s_nm,
-            voxel_size_nm,
+            spline_points, upper_s_nm, voxel_size_nm
         )
+    
         return VerticalBushBoundary(
             mode_s_nm=mode_s_nm,
             lower_s_nm=lower_s_nm,
@@ -1516,9 +1503,9 @@ class bushesamongtrees:
             mode_xyz_native=mode_xyz,
             lower_xyz_native=lower_xyz,
             upper_xyz_native=upper_xyz,
-            percentile=percentile,
+            percentile=captured_frac,
         )
-
+    
     @staticmethod
     def _point_and_tangent_at_arclength(
         spline_points: np.ndarray,
@@ -1582,6 +1569,24 @@ class bushesamongtrees:
         return SplinePlaneFrame(origin, tangent, axis_u, axis_v, float(origin_s_nm))
 
     @staticmethod
+    def _spline_length_nm(
+        spline_points: np.ndarray,
+        voxel_size_nm: float,
+    ) -> float:
+        """Compute total polyline arclength in nanometres."""
+        if not math.isfinite(voxel_size_nm) or voxel_size_nm <= 0:
+            raise ValueError("voxel_size_nm must be a finite positive number")
+        points = np.asarray(spline_points, dtype=float)
+        if (
+            points.ndim != 2
+            or points.shape[1] != 3
+            or len(points) < 2
+            or not np.isfinite(points).all()
+        ):
+            raise ValueError("spline_points must be a finite array with shape (N, 3), N >= 2")
+        return float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum() * voxel_size_nm)
+
+    @staticmethod
     def find_splinal_plane_origin(
         spline_points: np.ndarray,
         vertex_projection: pd.DataFrame,
@@ -1604,10 +1609,7 @@ class bushesamongtrees:
         mode_index = int(np.argmax(counts))
         mode_s_nm = float((edges[mode_index] + edges[mode_index + 1]) / 2.0)
         spline_points = np.asarray(spline_points, dtype=float)
-        spline_length_nm = float(
-            np.linalg.norm(np.diff(spline_points, axis=0), axis=1).sum()
-            * voxel_size_nm
-        )
+        spline_length_nm = bushesamongtrees._spline_length_nm(spline_points, voxel_size_nm)
         mode_s_nm = min(mode_s_nm, spline_length_nm)
         return bushesamongtrees.get_plane(
             spline_points,
@@ -1672,88 +1674,6 @@ class bushesamongtrees:
                 "projected_z_native": projected_xyz[:, 2],
             }
         )
-
-    @staticmethod
-    def plot_snapped_verts(
-        plane_projection: pd.DataFrame,
-        *,
-        bin_size_nm: float = 100.0,
-        kde: bool = False,
-        kde_bandwidth_nm: float | None = None,
-        ax: Any | None = None,
-    ) -> tuple[Any, Any]:
-        """Plot the 2D projected-vertex histogram and optional Gaussian KDE."""
-        import matplotlib.pyplot as plt
-
-        if not math.isfinite(bin_size_nm) or bin_size_nm <= 0:
-            raise ValueError("bin_size_nm must be a finite positive number")
-        if kde and (
-            kde_bandwidth_nm is None
-            or not math.isfinite(kde_bandwidth_nm)
-            or kde_bandwidth_nm <= 0
-        ):
-            raise ValueError("kde_bandwidth_nm must be finite and positive when kde=True")
-        required = {"plane_u_nm", "plane_v_nm"}
-        missing = required - set(plane_projection.columns)
-        if missing:
-            raise ValueError(f"plane_projection is missing columns: {sorted(missing)}")
-        points = plane_projection[["plane_u_nm", "plane_v_nm"]].to_numpy(dtype=float)
-        if len(points) == 0 or not np.isfinite(points).all():
-            raise ValueError("plane_projection must contain finite 2D points")
-        x_min = math.floor(points[:, 0].min() / bin_size_nm) * bin_size_nm
-        x_max = math.ceil(points[:, 0].max() / bin_size_nm) * bin_size_nm
-        y_min = math.floor(points[:, 1].min() / bin_size_nm) * bin_size_nm
-        y_max = math.ceil(points[:, 1].max() / bin_size_nm) * bin_size_nm
-        if x_max <= x_min:
-            x_max = x_min + bin_size_nm
-        if y_max <= y_min:
-            y_max = y_min + bin_size_nm
-        x_edges = np.arange(x_min, x_max + bin_size_nm, bin_size_nm)
-        y_edges = np.arange(y_min, y_max + bin_size_nm, bin_size_nm)
-
-        if ax is None:
-            figure, axis = plt.subplots()
-        else:
-            axis = ax
-            figure = axis.figure
-        histogram = axis.hist2d(
-            points[:, 0],
-            points[:, 1],
-            bins=(x_edges, y_edges),
-            cmap="Greys",
-        )
-        figure.colorbar(histogram[3], ax=axis, label="Projected vertices")
-        axis.scatter(
-            [0.0],
-            [0.0],
-            marker="+",
-            color="tab:red",
-            s=80,
-            label="Spline origin",
-            zorder=3,
-        )
-        if kde:
-            padding = 3.0 * float(kde_bandwidth_nm)
-            x_grid = np.linspace(points[:, 0].min() - padding, points[:, 0].max() + padding, 100)
-            y_grid = np.linspace(points[:, 1].min() - padding, points[:, 1].max() + padding, 100)
-            grid_x, grid_y = np.meshgrid(x_grid, y_grid)
-            grid = np.column_stack((grid_x.ravel(), grid_y.ravel()))
-            estimator = KernelDensity(kernel="gaussian", bandwidth=kde_bandwidth_nm)
-            estimator.fit(points)
-            log_density = np.concatenate(
-                [
-                    estimator.score_samples(grid[start : start + 256])
-                    for start in range(0, len(grid), 256)
-                ]
-            )
-            density = np.exp(log_density).reshape(grid_x.shape)
-            axis.contour(grid_x, grid_y, density, colors="tab:red", linewidths=0.8)
-        axis.set_xlabel("Plane coordinate u (nm)")
-        axis.set_ylabel("Plane coordinate v (nm)")
-        axis.set_title(f"Projected bush vertices (bin={bin_size_nm:g} nm)")
-        axis.set_aspect("equal", adjustable="datalim")
-        axis.legend()
-        return figure, axis
 
     @staticmethod
     def get_aliasing_error_from_hist(
