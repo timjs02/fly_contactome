@@ -1883,14 +1883,22 @@ class bushesamongtrees:
         vertex_indices = plane_projection["vertex_index"].to_numpy()
         if not np.issubdtype(vertex_indices.dtype, np.integer):
             raise ValueError("plane_projection vertex_index values must be integers")
-
         labels = DBSCAN(eps=eps_nm, min_samples=min_samples).fit_predict(points)
         candidate_labels = [int(lbl) for lbl in np.unique(labels) if lbl >= 0]
-        if not candidate_labels:
-            raise RuntimeError(
-                "DBSCAN found no non-noise horizontal bush cluster; adjust eps_nm "
-                "or min_samples after reviewing the 2D projection."
+
+        def _noise_fallback() -> HorizontalBushBoundary:
+            noise_mask = labels == -1
+            return HorizontalBushBoundary(
+                selected_vertex_indices=plane_projection.loc[
+                    noise_mask, "vertex_index"
+                ].to_numpy(dtype=np.intp),
+                selected_points_uv_nm=points[noise_mask].copy(),
+                labels=labels,
+                selected_label=-1,
             )
+
+        if not candidate_labels:
+            return _noise_fallback()
 
         # Compute size and minimum distance to spline origin for each cluster
         cluster_metrics: list[tuple[int, int, float]] = []
@@ -1904,10 +1912,7 @@ class bushesamongtrees:
         if max_origin_dist_nm is not None:
             in_range = [m for m in cluster_metrics if m[2] <= max_origin_dist_nm]
             if not in_range:
-                raise RuntimeError(
-                    f"No DBSCAN cluster found within max_origin_dist_nm={max_origin_dist_nm} nm "
-                    f"(closest cluster is {min(m[2] for m in cluster_metrics):.1f} nm away)."
-                )
+                return _noise_fallback()
         else:
             in_range = cluster_metrics
 
@@ -1921,7 +1926,7 @@ class bushesamongtrees:
             ].to_numpy(dtype=np.intp),
             selected_points_uv_nm=points[selected_mask].copy(),
             labels=labels,
-            selected_label=selected_label,
+            selected_label=selected_label, # denotes which cluster is selected
         )
 
     @staticmethod
@@ -1994,9 +1999,21 @@ class bushesamongtrees:
         selected_face_mask = selected_vertex_mask[faces].all(axis=1)
         source_face_indices = np.flatnonzero(selected_face_mask)
         if len(source_face_indices) == 0:
-            raise RuntimeError(
-                "No mesh faces remain inside both bush boundaries; inspect the "
-                "projection and boundary diagnostics before relaxing thresholds."
+            empty_mesh = navis.MeshNeuron(
+                (
+                    np.empty((0, 3), dtype=vertices.dtype),
+                    np.empty((0, 3), dtype=np.int32),
+                ),
+                id=neuron.id,
+                name=f"{neuron.name or 'mesh'}_bush",
+                units=neuron.units,
+                process=False,
+            )
+            return BushMeshResult(
+                mesh=empty_mesh,
+                source_vertex_indices=np.empty(0, dtype=np.intp),
+                source_face_indices=np.empty(0, dtype=np.intp),
+                discarded_vertex_count=len(vertices),
             )
 
         selected_faces = faces[source_face_indices]
