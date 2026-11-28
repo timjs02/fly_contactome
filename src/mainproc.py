@@ -1856,39 +1856,64 @@ class bushesamongtrees:
         eps_nm: float = 500.0,
         min_samples: int = 10,
         origin_uv_nm: tuple[float, float] = (0.0, 0.0),
+        max_origin_dist_nm: float | None = 1000.0,
     ) -> HorizontalBushBoundary:
-        """Select the DBSCAN cluster nearest the projected spline origin."""
+        """Select the largest DBSCAN cluster within ``max_origin_dist_nm`` of the spline origin."""
         if not math.isfinite(eps_nm) or eps_nm <= 0:
             raise ValueError("eps_nm must be a finite positive number")
         if min_samples < 1:
             raise ValueError("min_samples must be at least 1")
+        if max_origin_dist_nm is not None and (
+            not math.isfinite(max_origin_dist_nm) or max_origin_dist_nm < 0
+        ):
+            raise ValueError("max_origin_dist_nm must be None or a finite non-negative number")
+
         required = {"vertex_index", "plane_u_nm", "plane_v_nm"}
         missing = required - set(plane_projection.columns)
         if missing:
             raise ValueError(f"plane_projection is missing columns: {sorted(missing)}")
+
         points = plane_projection[["plane_u_nm", "plane_v_nm"]].to_numpy(dtype=float)
         origin = np.asarray(origin_uv_nm, dtype=float)
         if len(points) == 0 or not np.isfinite(points).all():
             raise ValueError("plane_projection must contain finite 2D points")
         if origin.shape != (2,) or not np.isfinite(origin).all():
             raise ValueError("origin_uv_nm must be a finite 2D coordinate")
+
         vertex_indices = plane_projection["vertex_index"].to_numpy()
         if not np.issubdtype(vertex_indices.dtype, np.integer):
             raise ValueError("plane_projection vertex_index values must be integers")
 
         labels = DBSCAN(eps=eps_nm, min_samples=min_samples).fit_predict(points)
-        candidate_labels = np.unique(labels[labels >= 0])
-        if len(candidate_labels) == 0:
+        candidate_labels = [int(lbl) for lbl in np.unique(labels) if lbl >= 0]
+        if not candidate_labels:
             raise RuntimeError(
                 "DBSCAN found no non-noise horizontal bush cluster; adjust eps_nm "
                 "or min_samples after reviewing the 2D projection."
             )
-        selected_label = min(
-            (int(label) for label in candidate_labels),
-            key=lambda label: float(
-                np.linalg.norm(points[labels == label] - origin, axis=1).min()
-            ),
-        )
+
+        # Compute size and minimum distance to spline origin for each cluster
+        cluster_metrics: list[tuple[int, int, float]] = []
+        for lbl in candidate_labels:
+            pts_lbl = points[labels == lbl]
+            size = len(pts_lbl)
+            min_dist = float(np.linalg.norm(pts_lbl - origin, axis=1).min())
+            cluster_metrics.append((lbl, size, min_dist))
+
+        # Filter out neighboring-column artifacts beyond max_origin_dist_nm
+        if max_origin_dist_nm is not None:
+            in_range = [m for m in cluster_metrics if m[2] <= max_origin_dist_nm]
+            if not in_range:
+                raise RuntimeError(
+                    f"No DBSCAN cluster found within max_origin_dist_nm={max_origin_dist_nm} nm "
+                    f"(closest cluster is {min(m[2] for m in cluster_metrics):.1f} nm away)."
+                )
+        else:
+            in_range = cluster_metrics
+
+        # Order by largest vertex count first, breaking ties by closest proximity to origin
+        selected_label, _, _ = max(in_range, key=lambda m: (m[1], -m[2]))
+
         selected_mask = labels == selected_label
         return HorizontalBushBoundary(
             selected_vertex_indices=plane_projection.loc[
@@ -1993,6 +2018,8 @@ class bushesamongtrees:
             source_face_indices=source_face_indices,
             discarded_vertex_count=len(vertices) - len(source_vertex_indices),
         )
+
+
 
 class NeuronProcessing:
     """Handle unit conversion and neuron annotation lookups (online and local).
