@@ -6,6 +6,9 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from itertools import chain, combinations, product
 from os import cpu_count
+import navis.interfaces.neuprint as neu
+from navis.interfaces.neuprint import Client, fetch_mesh_neuron
+from time import perf_counter
 
 from pathlib import Path
 import numpy as np
@@ -13,6 +16,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from scipy.signal import find_peaks
 from sklearn.neighbors import KernelDensity
+from neuprint import fetch_synapses
 
 import matplotlib.pyplot as plt
 
@@ -23,15 +27,13 @@ from scipy.interpolate import splprep, splev
 from sklearn.cluster import DBSCAN
 from sklearn.neighbors import KernelDensity
 import math
-import numpy as np
-import pandas as pd
 
 import navis
 from navis import NeuronList, MeshNeuron, TreeNeuron
-import navis.interfaces.neuprint as neu
 import trimesh
 
 import preproc
+import postproc
 from preproc import RunConfig
 
 logging.basicConfig(level=logging.INFO)
@@ -196,6 +198,204 @@ def pca_tangential_cutoff(
     }
     return clean_verts, clean_faces, info
 
+
+def dm4_bush_pipeline(
+    bid: int = 16333,
+    label: str = "Dm4",
+    client: Client | None = None,
+    df_pins: pd.DataFrame | None = None,
+    proj_root: Path | None = None,
+    thresholds: tuple[int, ...] = (25, 50, 75, 100),
+    voxelside: tuple[int, ...] = (200,),
+    analysis_criteria: list[str] | None = None,
+    lod: int = 1,
+    entry_buffer_native: float = 600.0,
+    synapse_snap_tol_native: float = 50.0,
+    padding_nm: float = 2000.0,
+    verbose: bool = True,
+) -> dict[str, Any]:
+    """Run the Dm4 bushy-arbor mesh cleaning, spline filtering, and vertex projection pipeline.
+
+    Returns a dictionary containing intermediate and final pipeline artifacts:
+        - run_config: RunConfig instance
+        - mesh_dict: dict mapping body_id -> cleaned MeshNeuron
+        - clean_mesh: cleaned MeshNeuron for `bid`
+        - strip_diagnostics: diagnostics returned by `strip_soma_and_cbf_geodesic`
+        - raw_syn: full synapse DataFrame for `bid`
+        - bushy_syn: filtered synapse DataFrame (excluding cell-body-fiber and axon)
+        - filtered_pins: ColumnPins restricted to the neuron's synapse columns
+        - spline_dict: mapping of ColumnKeys to spline point arrays
+        - bush_analysis: initialized `bushesamongtrees` analyzer
+        - selected_splines: splines within `padding_nm` of the neuron bounds
+        - projections: dict of vertex projections onto `selected_splines`
+    """
+    if proj_root is None:
+        cwd = Path.cwd().resolve()
+        if cwd.name != "src":
+            raise RuntimeError(f"Expected working directory to be 'src', got: {cwd}")
+        proj_root = cwd.parent
+
+    token_path = proj_root / "token.txt"
+    results_path = proj_root / "data/results"
+
+    if client is None:
+        client = preproc.get_neuprint_client(tok_path=str(token_path))
+
+    if analysis_criteria is None:
+        analysis_criteria = [
+            "min_frac_adj_verts",
+            "min_vertex_span_area_frac",
+            "save_adj_vertices",
+        ]
+
+    outdir = postproc._timestamped_path(results_path / "dm4_other_splinal")
+    run_cfg = RunConfig(
+        thresholds,
+        voxelside,
+        output_dir=outdir,
+        analysis_criteria=analysis_criteria,
+    )
+
+    # 1. Fetch Medulla ColumnPins (if not pre-supplied)
+    if df_pins is None:
+        df_pins = preproc.fetch_medulla_column_pins(client)
+        if verbose:
+            print(f"Fetched {len(df_pins)} column pins")
+    else:
+        df_pins = df_pins.copy()
+
+    # 2. Fetch neuron mesh (voxel-scaled)
+    lbl_bid: dict[str, list[int]] = {label: [bid]}
+    type_nl: dict[str, NeuronList] = {
+        lbl: preproc.fetch_mesh_via_neuprint(client, bidlist, lod=lod)
+        for lbl, bidlist in lbl_bid.items()
+    }
+    mesh_dict: dict[int, MeshNeuron] = {
+        n.id: n
+        for t in type_nl
+        for n in type_nl[t].neurons
+        if n
+    }
+    if bid not in mesh_dict:
+        raise RuntimeError(f"Failed to fetch mesh for body ID {bid}.")
+
+    # 3. Fetch synapses safely
+    try:
+        if verbose:
+            print("Fetching synapses via Cypher...")
+        synapse_query = f"""
+        MATCH (n:Segment {{bodyId: {bid}}})-[:Contains]->(s:Synapse)
+        RETURN
+            id(s) AS connector_id,
+            s.location.x AS x,
+            s.location.y AS y,
+            s.location.z AS z,
+            s.type AS type,
+            s.compartment AS compartment,
+            s.olHex1 AS olHex1,
+            s.olHex2 AS olHex2,
+            CASE
+                WHEN s.`ME(R)` THEN 'ME(R)'
+                WHEN s.`ME(L)` THEN 'ME(L)'
+                ELSE ''
+            END AS roi
+        """
+        raw_syn = client.fetch_custom(synapse_query)
+        if raw_syn.empty:
+            raise RuntimeError(f"NeuPrint returned no synapses for body ID {bid}.")
+    except Exception as e:
+        if verbose:
+            print(f"Cypher fetch failed ({e}); falling back to neuprint.fetch_synapses...")
+        raw_syn = fetch_synapses(bid, client=client)
+        if raw_syn.empty:
+            raise RuntimeError(f"NeuPrint returned no synapses for body ID {bid}.")
+
+    if "connector_id" not in raw_syn.columns or raw_syn["connector_id"].isnull().any():
+        raw_syn["connector_id"] = np.arange(len(raw_syn))
+
+    raw_syn["hemi"] = "L"
+    if "roi" in raw_syn.columns:
+        raw_syn.loc[raw_syn["roi"].str.contains("(R)", regex=False, na=False), "hemi"] = "R"
+
+    # 4. Strip soma and cell-body fiber from mesh
+    clean_dm4, diag = strip_soma_and_cbf_geodesic(
+        mesh_dict[bid],
+        raw_syn,
+        keep_compartments=("dendrite", "axon"),
+        cut_compartments=("cell-body-fiber", "soma"),
+        entry_buffer_native=entry_buffer_native,
+        synapse_snap_tol_native=synapse_snap_tol_native,
+    )
+    mesh_dict[bid] = clean_dm4
+
+    # 5. Filter synapses and retain matching column pins
+    excluded_compartments = ["cell-body-fiber", "axon"]
+    bushy_syn = raw_syn[~raw_syn["compartment"].isin(excluded_compartments)].copy()
+    bushy_syn.rename(columns={"olHex1": "hex1", "olHex2": "hex2"}, inplace=True)
+
+    synapse_columns = (
+        bushy_syn[["hex1", "hex2", "hemi"]]
+        .dropna(subset=["hex1", "hex2"])
+        .drop_duplicates()
+    )
+    filtered_pins = df_pins.merge(
+        synapse_columns,
+        on=["hex1", "hex2", "hemi"],
+        how="inner",
+    )
+
+    # 6. Build splines and project mesh vertices
+    spline_dict = build_splines(filtered_pins)
+    bush_analysis = bushesamongtrees(
+        mesh_map=mesh_dict,
+        spline_map=spline_dict,
+    )
+    if verbose:
+        print(
+            f"Loaded {len(bush_analysis.mesh_map)} mesh(es) and "
+            f"{len(bush_analysis.spline_map)} spline(s)"
+        )
+
+    t0 = perf_counter()
+    sel_spl = bush_analysis.select_splines_in_neuron_bounds(
+        body_id=bid,
+        padding_nm=padding_nm,
+    )
+    if verbose:
+        print(
+            f"Found {len(sel_spl)} splines in neuron bounds for bodyid {bid} "
+            f"in {perf_counter() - t0:.3f} s"
+        )
+
+    t0 = perf_counter()
+    projections = dict(
+        bush_analysis.iter_project_on_splines(
+            body_id=bid,
+            splines_dict=sel_spl,
+        )
+    )
+    if verbose:
+        print(
+            f"{len(projections)} projections done for bodyid {bid} "
+            f"in {perf_counter() - t0:.3f} s"
+        )
+
+    return {
+        "run_config": run_cfg,
+        "mesh_dict": mesh_dict,
+        "clean_mesh": clean_dm4,
+        "strip_diagnostics": diag,
+        "raw_syn": raw_syn,
+        "bushy_syn": bushy_syn,
+        "filtered_pins": filtered_pins,
+        "spline_dict": spline_dict,
+        "bush_analysis": bush_analysis,
+        "selected_splines": sel_spl,
+        "projections": projections,
+    }
+
+
+
 def build_splines(df_pins: pd.DataFrame):
     """Build splines from neuprint column pin query result dataframe.
 
@@ -206,7 +406,7 @@ def build_splines(df_pins: pd.DataFrame):
         _type_: _description_
     """
     # Build piecewise linear (k=1) splines for ALL columns to define the global grid
-    spline_dict: dict[tuple[int, int, str], np.ndarray] = {}
+    spline_dict: dict[ColumnKey, np.ndarray] = {}
     single_pin_cols = []
 
     for (hex1, hex2, hemi), group in df_pins.groupby(['hex1', 'hex2', 'hemi']):
@@ -215,9 +415,9 @@ def build_splines(df_pins: pd.DataFrame):
             # k=1 ensures strict linear dot-to-dot connection (no smoothing)
             tck, _ = splprep(pts.T, s=0, k=1)
             u_fine = np.linspace(0, 1, 1000)
-            spline_dict[(hex1, hex2, hemi)] = np.array(splev(u_fine, tck)).T
+            spline_dict[(int(hex1), int(hex2), str(hemi))] = np.array(splev(u_fine, tck)).T
         elif len(pts) == 1:
-            single_pin_cols.append(((hex1, hex2, hemi), pts[0]))
+            single_pin_cols.append(((int(hex1), int(hex2), str(hemi)), pts[0]))
     
     assert spline_dict
     
@@ -846,7 +1046,7 @@ class bushesamongtrees:
         return peaks
 
     @classmethod
-    def dm4_spline_analysis(
+    def dm4_spline_projection_distribution(
         cls,
         projections: dict,
         bid=None,
@@ -1155,160 +1355,147 @@ class bushesamongtrees:
 
         return modes_df  
     
-    """
-    @staticmethod
-    def plot_1D_spline_distribution(
-        vertex_projection: pd.DataFrame,
-        *,
-        bins: int = 10,
-        kde: bool = False,
-        kde_bandwidth_nm: float | None = None,
-        ax: Any | None = None,
-    ) -> tuple[Any, Any]:
-        #
-        # Plot vertex arclength density with an optional fixed-bandwidth KDE.
-
-        # Matplotlib determines the bin width and edges from ``bins`` and the
-        # range of the vertex arclength values.
-        # 
-        positions = vertex_projection["arclength_nm"].to_numpy(dtype=float)
-        if (
-            isinstance(bins, bool)
-            or not isinstance(bins, (int, np.integer))
-            or bins <= 0
-        ):
-            raise ValueError("bins must be a positive integer")
-        if "arclength_nm" not in vertex_projection:
-            raise ValueError("vertex_projection must contain 'arclength_nm'")
-        if len(positions) == 0 or not np.isfinite(positions).all():
-            raise ValueError("vertex_projection must contain finite arclength values")
-        if np.any(positions < 0):
-            raise ValueError("arclength_nm values must be non-negative")
-        if kde and (
-            kde_bandwidth_nm is None
-            or not math.isfinite(kde_bandwidth_nm)
-            or kde_bandwidth_nm <= 0
-        ):
-            raise ValueError("kde_bandwidth_nm must be finite and positive when kde=True")
-        if ax is None:
-            figure, axis = plt.subplots()
-        else:
-            axis = ax
-            figure = axis.figure
-
-        if not bins:
-            # Freedman Diaconis Estimator for bin number
-            bins="fd"
-        densities, edges, _ = axis.hist(
-            positions,
-            bins=bins,
-            density=True,
-            alpha=0.45,
-            label="Vertices",
-        )
-        mode_index = int(np.argmax(densities))
-        mode_s_nm = (edges[mode_index] + edges[mode_index + 1]) / 2.0
-        axis.axvline(mode_s_nm, color="tab:red", linestyle="--", label="Histogram mode")
-        axis.set_xlabel("Arclength along spline (nm)")
-        axis.set_ylabel("Probability density")
-        if kde:
-            if not kde_bandwidth_nm:
-                kde_bandwidth_nm = "silverman"
-            estimator = KernelDensity(kernel="gaussian", bandwidth=kde_bandwidth_nm)
-            estimator.fit(positions.reshape(-1, 1))
-            grid = np.linspace(edges[0], edges[-1], 500).reshape(-1, 1)
-            axis.plot(
-                grid[:, 0],
-                np.exp(estimator.score_samples(grid)),
-                label=f"Gaussian KDE (bandwidth={kde_bandwidth_nm:g} nm)",
-            )
-        axis.legend()
-        axis.set_title(f"Vertex distribution along spline (bins={int(bins)})")
-        return figure, axis
-    """
-
     @staticmethod
     def find_vertical_bush_boundary(
         vertex_projection: pd.DataFrame,
         spline_points: np.ndarray,
         *,
         voxel_size_nm: float,
-        bin_size_nm: float = 100.0,
-        percentile: float = 95.0,
+        density_threshold_ratio: float = 0.25,
+        bw: float | str | None = "silverman",
+        kernel: str = "epanechnikov",
+        reflect: bool = True,
+        grid_step_nm: float = 5.0,
+        prominence_ratio: float = 0.1,
+        stop_at_local_min: bool = True,
     ) -> VerticalBushBoundary:
-        """Find the smallest histogram-bin interval around the global mode that
-        contains the requested fraction of projected vertices.
+        """Find the main-mode arclength interval bounded by a relative KDE density cutoff.
+    
+        Evaluates a boundary-reflected 1D KDE along the spline, locates the primary
+        density mode, and walks outward left and right until density drops below
+        ``density_threshold_ratio * peak_density`` (or hits a local valley if
+        ``stop_at_local_min=True``).
         """
-        if not math.isfinite(percentile) or not 0 < percentile <= 100:
-            raise ValueError("percentile must be greater than 0 and at most 100")
-        if not math.isfinite(voxel_size_nm) or voxel_size_nm <= 0:
-            raise ValueError("voxel_size_nm must be a finite positive number")
+        if not math.isfinite(density_threshold_ratio) or not 0 < density_threshold_ratio < 1:
+            raise ValueError("density_threshold_ratio must be strictly between 0 and 1")
+        if not math.isfinite(grid_step_nm) or grid_step_nm <= 0:
+            raise ValueError("grid_step_nm must be a finite positive number")
+        if "arclength_nm" not in vertex_projection:
+            raise ValueError("vertex_projection must contain 'arclength_nm'")
+    
+        positions = vertex_projection["arclength_nm"].to_numpy(dtype=float)
+        if len(positions) == 0 or not np.isfinite(positions).all():
+            raise ValueError("vertex_projection must contain finite arclength values")
+        if np.any(positions < 0):
+            raise ValueError("arclength_nm values must be non-negative")
+    
         spline_points = np.asarray(spline_points, dtype=float)
-        if (
-            spline_points.ndim != 2
-            or spline_points.shape[1] != 3
-            or len(spline_points) < 2
-            or not np.isfinite(spline_points).all()
-        ):
-            raise ValueError("spline_points must be a finite array with shape (N, 3), N >= 2")
-        counts, edges = bushesamongtrees._histogram_1d(vertex_projection, bin_size_nm)
-        mode_index = int(np.argmax(counts))
-        target_count = math.ceil(counts.sum() * percentile / 100.0)
-        cumulative = np.concatenate(([0], np.cumsum(counts)))
-        best_interval: tuple[int, int, int] | None = None
-
-        for lower_index in range(mode_index + 1):
-            # For each possible lower edge, find the first upper edge that
-            # contains enough observations while still including the mode bin.
-            required_prefix = cumulative[lower_index] + target_count
-            upper_prefix_index = int(np.searchsorted(cumulative, required_prefix))
-            upper_index = max(mode_index, upper_prefix_index - 1)
-            if upper_index >= len(counts):
-                continue
-            width = upper_index - lower_index
-            center_offset = abs((lower_index + upper_index) / 2.0 - mode_index)
-            interval = (width, lower_index, upper_index)
-            if best_interval is None:
-                best_interval = interval
-            else:
-                best_center_offset = abs(
-                    (best_interval[1] + best_interval[2]) / 2.0 - mode_index
-                )
-                if (width, center_offset, lower_index) < (
-                    best_interval[0],
-                    best_center_offset,
-                    best_interval[1],
-                ):
-                    best_interval = interval
-
-        if best_interval is None:
-            raise RuntimeError("Could not find a vertex-mass interval around the histogram mode")
-        _, lower_index, upper_index = best_interval
-        spline_length_nm = float(
-            np.linalg.norm(np.diff(np.asarray(spline_points, dtype=float), axis=0), axis=1).sum()
-            * voxel_size_nm
+        spline_length_nm = bushesamongtrees._spline_length_nm(spline_points, voxel_size_nm)
+        if spline_length_nm <= 0:
+            raise ValueError("spline_points must span a positive total length")
+    
+        # Handle degenerate single-vertex or zero-spread edge cases cleanly
+        if len(positions) < 2 or np.ptp(positions) == 0.0:
+            mode_s_nm = float(np.clip(positions[0], 0.0, spline_length_nm))
+            mode_xyz, _ = bushesamongtrees._point_and_tangent_at_arclength(
+                spline_points, mode_s_nm, voxel_size_nm
+            )
+            return VerticalBushBoundary(
+                mode_s_nm=mode_s_nm,
+                lower_s_nm=mode_s_nm,
+                upper_s_nm=mode_s_nm,
+                mode_xyz_native=mode_xyz,
+                lower_xyz_native=mode_xyz.copy(),
+                upper_xyz_native=mode_xyz.copy(),
+                percentile=100.0,
+            )
+    
+        # Evaluate reflected 1D KDE over the physical [0, spline_length_nm] domain
+        n_grid = max(50, int(math.ceil(spline_length_nm / grid_step_nm)) + 1)
+        grid_1d = np.linspace(0.0, spline_length_nm, n_grid)
+        grid = grid_1d.reshape(-1, 1)
+    
+        kde_bw = bushesamongtrees._compute_bandwidth(positions, bw=bw, kernel=kernel)
+        density = bushesamongtrees._fit_kde(
+            positions=positions,
+            grid=grid,
+            bandwidth=kde_bw,
+            kernel=kernel,
+            reflect=reflect,
+            lower_bound=0.0,
+            upper_bound=spline_length_nm,
         )
-        mode_s_nm = min(
-            float((edges[mode_index] + edges[mode_index + 1]) / 2.0),
-            spline_length_nm,
+    
+        peaks = bushesamongtrees._extract_kde_peaks(
+            grid_1d=grid_1d,
+            density=density,
+            bandwidth=kde_bw,
+            prominence_ratio=prominence_ratio,
         )
-        lower_s_nm = min(float(edges[lower_index]), spline_length_nm)
-        upper_s_nm = min(float(edges[upper_index + 1]), spline_length_nm)
+    
+        if peaks:
+            mode_s_nm = float(peaks[0]["arclength_nm"])
+            mode_idx = int(np.argmin(np.abs(grid_1d - mode_s_nm)))
+        else:
+            mode_idx = int(np.argmax(density))
+            mode_s_nm = float(grid_1d[mode_idx])
+    
+        cutoff_density = float(density[mode_idx]) * density_threshold_ratio
+    
+        # Walk left from primary mode until density drops below cutoff (or hits a valley)
+        lower_idx = mode_idx
+        while lower_idx > 0:
+            next_idx = lower_idx - 1
+            if density[next_idx] < cutoff_density:
+                break
+            if stop_at_local_min and density[next_idx] > density[lower_idx]:
+                break
+            lower_idx = next_idx
+    
+        # Walk right from primary mode until density drops below cutoff (or hits a valley)
+        upper_idx = mode_idx
+        last_idx = len(grid_1d) - 1
+        while upper_idx < last_idx:
+            next_idx = upper_idx + 1
+            if density[next_idx] < cutoff_density:
+                break
+            if stop_at_local_min and density[next_idx] > density[upper_idx]:
+                break
+            upper_idx = next_idx
+    
+        # Linearly interpolate exact threshold crossings when not stopped by a boundary/valley
+        if lower_idx > 0 and density[lower_idx - 1] < cutoff_density <= density[lower_idx]:
+            denom = density[lower_idx] - density[lower_idx - 1]
+            alpha = (cutoff_density - density[lower_idx - 1]) / denom if denom > 0 else 1.0
+            lower_s_nm = float(grid_1d[lower_idx - 1] + alpha * (grid_1d[lower_idx] - grid_1d[lower_idx - 1]))
+        else:
+            lower_s_nm = float(grid_1d[lower_idx])
+    
+        if upper_idx < last_idx and density[upper_idx + 1] < cutoff_density <= density[upper_idx]:
+            denom = density[upper_idx] - density[upper_idx + 1]
+            alpha = (density[upper_idx] - cutoff_density) / denom if denom > 0 else 0.0
+            upper_s_nm = float(grid_1d[upper_idx] + alpha * (grid_1d[upper_idx + 1] - grid_1d[upper_idx]))
+        else:
+            upper_s_nm = float(grid_1d[upper_idx])
+    
+        lower_s_nm = float(np.clip(lower_s_nm, 0.0, spline_length_nm))
+        upper_s_nm = float(np.clip(upper_s_nm, 0.0, spline_length_nm))
+        mode_s_nm = float(np.clip(mode_s_nm, lower_s_nm, upper_s_nm))
+    
+        captured_frac = float(
+            np.mean((positions >= lower_s_nm) & (positions <= upper_s_nm)) * 100.0
+        )
+    
         mode_xyz, _ = bushesamongtrees._point_and_tangent_at_arclength(
-            spline_points,
-            mode_s_nm,
-            voxel_size_nm,
+            spline_points, mode_s_nm, voxel_size_nm
         )
         lower_xyz, _ = bushesamongtrees._point_and_tangent_at_arclength(
-            spline_points,
-            lower_s_nm,
-            voxel_size_nm,
+            spline_points, lower_s_nm, voxel_size_nm
         )
         upper_xyz, _ = bushesamongtrees._point_and_tangent_at_arclength(
-            spline_points,
-            upper_s_nm,
-            voxel_size_nm,
+            spline_points, upper_s_nm, voxel_size_nm
         )
+    
         return VerticalBushBoundary(
             mode_s_nm=mode_s_nm,
             lower_s_nm=lower_s_nm,
@@ -1316,9 +1503,9 @@ class bushesamongtrees:
             mode_xyz_native=mode_xyz,
             lower_xyz_native=lower_xyz,
             upper_xyz_native=upper_xyz,
-            percentile=percentile,
+            percentile=captured_frac,
         )
-
+    
     @staticmethod
     def _point_and_tangent_at_arclength(
         spline_points: np.ndarray,
@@ -1382,6 +1569,24 @@ class bushesamongtrees:
         return SplinePlaneFrame(origin, tangent, axis_u, axis_v, float(origin_s_nm))
 
     @staticmethod
+    def _spline_length_nm(
+        spline_points: np.ndarray,
+        voxel_size_nm: float,
+    ) -> float:
+        """Compute total polyline arclength in nanometres."""
+        if not math.isfinite(voxel_size_nm) or voxel_size_nm <= 0:
+            raise ValueError("voxel_size_nm must be a finite positive number")
+        points = np.asarray(spline_points, dtype=float)
+        if (
+            points.ndim != 2
+            or points.shape[1] != 3
+            or len(points) < 2
+            or not np.isfinite(points).all()
+        ):
+            raise ValueError("spline_points must be a finite array with shape (N, 3), N >= 2")
+        return float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum() * voxel_size_nm)
+
+    @staticmethod
     def find_splinal_plane_origin(
         spline_points: np.ndarray,
         vertex_projection: pd.DataFrame,
@@ -1404,10 +1609,7 @@ class bushesamongtrees:
         mode_index = int(np.argmax(counts))
         mode_s_nm = float((edges[mode_index] + edges[mode_index + 1]) / 2.0)
         spline_points = np.asarray(spline_points, dtype=float)
-        spline_length_nm = float(
-            np.linalg.norm(np.diff(spline_points, axis=0), axis=1).sum()
-            * voxel_size_nm
-        )
+        spline_length_nm = bushesamongtrees._spline_length_nm(spline_points, voxel_size_nm)
         mode_s_nm = min(mode_s_nm, spline_length_nm)
         return bushesamongtrees.get_plane(
             spline_points,
@@ -1472,88 +1674,6 @@ class bushesamongtrees:
                 "projected_z_native": projected_xyz[:, 2],
             }
         )
-
-    @staticmethod
-    def plot_snapped_verts(
-        plane_projection: pd.DataFrame,
-        *,
-        bin_size_nm: float = 100.0,
-        kde: bool = False,
-        kde_bandwidth_nm: float | None = None,
-        ax: Any | None = None,
-    ) -> tuple[Any, Any]:
-        """Plot the 2D projected-vertex histogram and optional Gaussian KDE."""
-        import matplotlib.pyplot as plt
-
-        if not math.isfinite(bin_size_nm) or bin_size_nm <= 0:
-            raise ValueError("bin_size_nm must be a finite positive number")
-        if kde and (
-            kde_bandwidth_nm is None
-            or not math.isfinite(kde_bandwidth_nm)
-            or kde_bandwidth_nm <= 0
-        ):
-            raise ValueError("kde_bandwidth_nm must be finite and positive when kde=True")
-        required = {"plane_u_nm", "plane_v_nm"}
-        missing = required - set(plane_projection.columns)
-        if missing:
-            raise ValueError(f"plane_projection is missing columns: {sorted(missing)}")
-        points = plane_projection[["plane_u_nm", "plane_v_nm"]].to_numpy(dtype=float)
-        if len(points) == 0 or not np.isfinite(points).all():
-            raise ValueError("plane_projection must contain finite 2D points")
-        x_min = math.floor(points[:, 0].min() / bin_size_nm) * bin_size_nm
-        x_max = math.ceil(points[:, 0].max() / bin_size_nm) * bin_size_nm
-        y_min = math.floor(points[:, 1].min() / bin_size_nm) * bin_size_nm
-        y_max = math.ceil(points[:, 1].max() / bin_size_nm) * bin_size_nm
-        if x_max <= x_min:
-            x_max = x_min + bin_size_nm
-        if y_max <= y_min:
-            y_max = y_min + bin_size_nm
-        x_edges = np.arange(x_min, x_max + bin_size_nm, bin_size_nm)
-        y_edges = np.arange(y_min, y_max + bin_size_nm, bin_size_nm)
-
-        if ax is None:
-            figure, axis = plt.subplots()
-        else:
-            axis = ax
-            figure = axis.figure
-        histogram = axis.hist2d(
-            points[:, 0],
-            points[:, 1],
-            bins=(x_edges, y_edges),
-            cmap="Greys",
-        )
-        figure.colorbar(histogram[3], ax=axis, label="Projected vertices")
-        axis.scatter(
-            [0.0],
-            [0.0],
-            marker="+",
-            color="tab:red",
-            s=80,
-            label="Spline origin",
-            zorder=3,
-        )
-        if kde:
-            padding = 3.0 * float(kde_bandwidth_nm)
-            x_grid = np.linspace(points[:, 0].min() - padding, points[:, 0].max() + padding, 100)
-            y_grid = np.linspace(points[:, 1].min() - padding, points[:, 1].max() + padding, 100)
-            grid_x, grid_y = np.meshgrid(x_grid, y_grid)
-            grid = np.column_stack((grid_x.ravel(), grid_y.ravel()))
-            estimator = KernelDensity(kernel="gaussian", bandwidth=kde_bandwidth_nm)
-            estimator.fit(points)
-            log_density = np.concatenate(
-                [
-                    estimator.score_samples(grid[start : start + 256])
-                    for start in range(0, len(grid), 256)
-                ]
-            )
-            density = np.exp(log_density).reshape(grid_x.shape)
-            axis.contour(grid_x, grid_y, density, colors="tab:red", linewidths=0.8)
-        axis.set_xlabel("Plane coordinate u (nm)")
-        axis.set_ylabel("Plane coordinate v (nm)")
-        axis.set_title(f"Projected bush vertices (bin={bin_size_nm:g} nm)")
-        axis.set_aspect("equal", adjustable="datalim")
-        axis.legend()
-        return figure, axis
 
     @staticmethod
     def get_aliasing_error_from_hist(
@@ -1736,39 +1856,69 @@ class bushesamongtrees:
         eps_nm: float = 500.0,
         min_samples: int = 10,
         origin_uv_nm: tuple[float, float] = (0.0, 0.0),
+        max_origin_dist_nm: float | None = 1000.0,
     ) -> HorizontalBushBoundary:
-        """Select the DBSCAN cluster nearest the projected spline origin."""
+        """Select the largest DBSCAN cluster within ``max_origin_dist_nm`` of the spline origin."""
         if not math.isfinite(eps_nm) or eps_nm <= 0:
             raise ValueError("eps_nm must be a finite positive number")
         if min_samples < 1:
             raise ValueError("min_samples must be at least 1")
+        if max_origin_dist_nm is not None and (
+            not math.isfinite(max_origin_dist_nm) or max_origin_dist_nm < 0
+        ):
+            raise ValueError("max_origin_dist_nm must be None or a finite non-negative number")
+
         required = {"vertex_index", "plane_u_nm", "plane_v_nm"}
         missing = required - set(plane_projection.columns)
         if missing:
             raise ValueError(f"plane_projection is missing columns: {sorted(missing)}")
+
         points = plane_projection[["plane_u_nm", "plane_v_nm"]].to_numpy(dtype=float)
         origin = np.asarray(origin_uv_nm, dtype=float)
         if len(points) == 0 or not np.isfinite(points).all():
             raise ValueError("plane_projection must contain finite 2D points")
         if origin.shape != (2,) or not np.isfinite(origin).all():
             raise ValueError("origin_uv_nm must be a finite 2D coordinate")
+
         vertex_indices = plane_projection["vertex_index"].to_numpy()
         if not np.issubdtype(vertex_indices.dtype, np.integer):
             raise ValueError("plane_projection vertex_index values must be integers")
-
         labels = DBSCAN(eps=eps_nm, min_samples=min_samples).fit_predict(points)
-        candidate_labels = np.unique(labels[labels >= 0])
-        if len(candidate_labels) == 0:
-            raise RuntimeError(
-                "DBSCAN found no non-noise horizontal bush cluster; adjust eps_nm "
-                "or min_samples after reviewing the 2D projection."
+        candidate_labels = [int(lbl) for lbl in np.unique(labels) if lbl >= 0]
+
+        def _noise_fallback() -> HorizontalBushBoundary:
+            noise_mask = labels == -1
+            return HorizontalBushBoundary(
+                selected_vertex_indices=plane_projection.loc[
+                    noise_mask, "vertex_index"
+                ].to_numpy(dtype=np.intp),
+                selected_points_uv_nm=points[noise_mask].copy(),
+                labels=labels,
+                selected_label=-1,
             )
-        selected_label = min(
-            (int(label) for label in candidate_labels),
-            key=lambda label: float(
-                np.linalg.norm(points[labels == label] - origin, axis=1).min()
-            ),
-        )
+
+        if not candidate_labels:
+            return _noise_fallback()
+
+        # Compute size and minimum distance to spline origin for each cluster
+        cluster_metrics: list[tuple[int, int, float]] = []
+        for lbl in candidate_labels:
+            pts_lbl = points[labels == lbl]
+            size = len(pts_lbl)
+            min_dist = float(np.linalg.norm(pts_lbl - origin, axis=1).min())
+            cluster_metrics.append((lbl, size, min_dist))
+
+        # Filter out neighboring-column artifacts beyond max_origin_dist_nm
+        if max_origin_dist_nm is not None:
+            in_range = [m for m in cluster_metrics if m[2] <= max_origin_dist_nm]
+            if not in_range:
+                return _noise_fallback()
+        else:
+            in_range = cluster_metrics
+
+        # Order by largest vertex count first, breaking ties by closest proximity to origin
+        selected_label, _, _ = max(in_range, key=lambda m: (m[1], -m[2]))
+
         selected_mask = labels == selected_label
         return HorizontalBushBoundary(
             selected_vertex_indices=plane_projection.loc[
@@ -1776,21 +1926,21 @@ class bushesamongtrees:
             ].to_numpy(dtype=np.intp),
             selected_points_uv_nm=points[selected_mask].copy(),
             labels=labels,
-            selected_label=selected_label,
+            selected_label=selected_label, # denotes which cluster is selected
         )
 
     @staticmethod
-    def get_bush_verts(
+    def get_bush_from_boundaries(
         horizontal_boundary: HorizontalBushBoundary,
         vertical_boundary: VerticalBushBoundary,
-        vertex_projection: pd.DataFrame,
         neuron: MeshNeuron,
+        vertex_projection: pd.DataFrame | None = None,
     ) -> BushMeshResult:
-        """Crop a mesh to both boundaries, retaining only fully enclosed faces.
+        """Crop a mesh to the bush boundary, retaining only fully enclosed faces.
 
-        A triangle is kept only when all three of its source vertices belong to
-        the selected horizontal DBSCAN cluster and vertical arclength interval.
-        The source mesh is not modified.
+        Accepts either a pre-filtered subset DataFrame (such as ``close``, where
+        vertical bounds were already applied before DBSCAN) or a full-mesh
+        ``vertex_projection`` DataFrame. The source mesh is not modified.
         """
         vertices = np.asarray(neuron.vertices, dtype=float)
         faces = np.asarray(neuron.faces)
@@ -1806,33 +1956,9 @@ class bushesamongtrees:
             or not np.issubdtype(faces.dtype, np.integer)
         ):
             raise ValueError("neuron.faces must be an integer array with shape (M, 3)")
-        if (
-            len(faces) == 0
-            or faces.min() < 0
-            or faces.max() >= len(vertices)
-        ):
+        if len(faces) == 0 or faces.min() < 0 or faces.max() >= len(vertices):
             raise ValueError("neuron.faces must reference valid, non-empty vertices")
-        required = {"vertex_index", "arclength_nm"}
-        missing = required - set(vertex_projection.columns)
-        if missing:
-            raise ValueError(f"vertex_projection is missing columns: {sorted(missing)}")
-        raw_vertex_indices = vertex_projection["vertex_index"].to_numpy()
-        if not np.issubdtype(raw_vertex_indices.dtype, np.integer):
-            raise ValueError("vertex_projection vertex_index values must be integers")
-        if not (
-            math.isfinite(vertical_boundary.lower_s_nm)
-            and math.isfinite(vertical_boundary.upper_s_nm)
-            and vertical_boundary.lower_s_nm <= vertical_boundary.upper_s_nm
-        ):
-            raise ValueError("vertical boundary arclength limits must be finite and ordered")
 
-        vertex_indices = raw_vertex_indices.astype(np.intp, copy=False)
-        if (
-            len(vertex_indices) != len(vertices)
-            or not np.array_equal(vertex_indices, np.arange(len(vertices)))
-        ):
-            raise ValueError("vertex_projection must include source mesh vertices in index order")
-        horizontal_mask = np.zeros(len(vertices), dtype=bool)
         raw_selected_horizontal = np.asarray(horizontal_boundary.selected_vertex_indices)
         if raw_selected_horizontal.ndim != 1 or not np.issubdtype(
             raw_selected_horizontal.dtype,
@@ -1840,26 +1966,54 @@ class bushesamongtrees:
         ):
             raise ValueError("horizontal boundary vertex indices must be a 1D integer array")
         selected_horizontal = raw_selected_horizontal.astype(np.intp, copy=False)
-        if (
-            len(selected_horizontal)
-            and (selected_horizontal.min() < 0 or selected_horizontal.max() >= len(vertices))
+        if len(selected_horizontal) and (
+            selected_horizontal.min() < 0 or selected_horizontal.max() >= len(vertices)
         ):
             raise ValueError("horizontal boundary contains invalid source vertex indices")
-        horizontal_mask[selected_horizontal] = True
-        arclength_nm = vertex_projection["arclength_nm"].to_numpy(dtype=float)
-        if not np.isfinite(arclength_nm).all():
-            raise ValueError("vertex_projection arclength values must all be finite")
-        vertical_mask = (
-            (arclength_nm >= vertical_boundary.lower_s_nm)
-            & (arclength_nm <= vertical_boundary.upper_s_nm)
-        )
-        selected_vertex_mask = horizontal_mask & vertical_mask
+
+        selected_vertex_mask = np.zeros(len(vertices), dtype=bool)
+        selected_vertex_mask[selected_horizontal] = True
+
+        # If a subset (e.g. `close`) or full projection DataFrame is provided, also enforce vertical bounds
+        if vertex_projection is not None:
+            required = {"vertex_index", "arclength_nm"}
+            missing = required - set(vertex_projection.columns)
+            if missing:
+                raise ValueError(f"vertex_projection is missing columns: {sorted(missing)}")
+
+            v_idx = vertex_projection["vertex_index"].to_numpy(dtype=np.intp)
+            arc_nm = vertex_projection["arclength_nm"].to_numpy(dtype=float)
+            if len(v_idx) and (v_idx.min() < 0 or v_idx.max() >= len(vertices)):
+                raise ValueError("vertex_projection contains out-of-range vertex indices")
+            if not np.isfinite(arc_nm).all():
+                raise ValueError("vertex_projection arclength values must all be finite")
+
+            in_vertical = (arc_nm >= vertical_boundary.lower_s_nm) & (
+                arc_nm <= vertical_boundary.upper_s_nm
+            )
+            vertical_mask = np.zeros(len(vertices), dtype=bool)
+            vertical_mask[v_idx[in_vertical]] = True
+            selected_vertex_mask &= vertical_mask
+
+        # Retain only faces where all 3 vertices belong to the selected bush subset
         selected_face_mask = selected_vertex_mask[faces].all(axis=1)
         source_face_indices = np.flatnonzero(selected_face_mask)
         if len(source_face_indices) == 0:
-            raise RuntimeError(
-                "No mesh faces remain inside both bush boundaries; inspect the "
-                "projection and boundary diagnostics before relaxing thresholds."
+            empty_mesh = navis.MeshNeuron(
+                (
+                    np.empty((0, 3), dtype=vertices.dtype),
+                    np.empty((0, 3), dtype=np.int32),
+                ),
+                id=neuron.id,
+                name=f"{neuron.name or 'mesh'}_bush",
+                units=neuron.units,
+                process=False,
+            )
+            return BushMeshResult(
+                mesh=empty_mesh,
+                source_vertex_indices=np.empty(0, dtype=np.intp),
+                source_face_indices=np.empty(0, dtype=np.intp),
+                discarded_vertex_count=len(vertices),
             )
 
         selected_faces = faces[source_face_indices]
@@ -1883,6 +2037,7 @@ class bushesamongtrees:
         )
 
 
+
 class NeuronProcessing:
     """Handle unit conversion and neuron annotation lookups (online and local).
     Args:
@@ -1896,7 +2051,7 @@ class NeuronProcessing:
         self.base_res = base_res
 
     def get_neuprint_annotations(
-        self, client: neu.Client, criteria: str
+        self, client: Client, criteria: str
     ) -> pd.DataFrame:
         """Fetch neuron annotations from a neuprint server.
 
@@ -1985,7 +2140,7 @@ class NeuronDetection(NeuronProcessing):
     def find_nearby_neurons(self, bodyId: int, threshold_nm: float):
         """Find neurons near a given neuron."""
 
-
+    
 class NeuronComp(NeuronProcessing):
     """Contact calculations for neuron meshes.
 
@@ -2004,11 +2159,11 @@ class NeuronComp(NeuronProcessing):
     
     def __init__(
         self,
-        meshdir1: Path | None = None,
-        meshdir2: Path | None = None,
-        neuprint_use: bool | None = True,
-            neulist_a: dict[int, MeshNeuron] | None = None,
-            neulist_b: dict[int, MeshNeuron] | None = None,
+        load_dir: bool = False,
+            meshdir1: Path | None = None,
+            meshdir2: Path | None = None,
+        neulist_a: dict[int, MeshNeuron] | None = None,
+        neulist_b: dict[int, MeshNeuron] | None = None,
         same_type: bool = False,
         run_conf: RunConfig | None = None,
         base_res: float = 8.0,
@@ -2031,20 +2186,8 @@ class NeuronComp(NeuronProcessing):
         self.mesh_verts2: dict[int, np.ndarray]
         self.RunConfig = run_conf
         
-        if neuprint_use:
-            if not (neulist_a or neulist_b):
-                raise ValueError("missing neulist args")        
-            
-            if neulist_a:
-                self.id_meshobj_map_a: dict[int, MeshNeuron] = neulist_a
-                if same_type:
-                    self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_a
-                    self._convertNlToArray("b", neulist_a)
-                elif neulist_b:
-                    self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_b
-                    self._convertNlToArray("b", neulist_b)
-
-        else:
+        # TODO: improve loading flow
+        if load_dir:
             self.meshpaths1 = preproc.get_all_mesh_paths(meshdir1)
             if same_type and not (meshdir1 and meshdir2
                 and Path(meshdir1).expanduser().resolve() == Path(meshdir2).expanduser().resolve()):
@@ -2062,6 +2205,20 @@ class NeuronComp(NeuronProcessing):
                 if same_type
                 else preproc.preload_meshes(self.meshpaths2)
             )
+            
+        else:
+            if not (neulist_a or neulist_b):
+                raise ValueError("missing neulist args")        
+    
+            if neulist_a:
+                self.id_meshobj_map_a: dict[int, MeshNeuron] = neulist_a
+                self._convertNlToArray("a", neulist_a)
+                if same_type:
+                    self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_a
+                    self._convertNlToArray("b", neulist_a)
+                elif neulist_b:
+                    self.id_meshobj_map_b: dict[int, MeshNeuron] = neulist_b
+                    self._convertNlToArray("b", neulist_b)
         
         self.meshbounds1 = preproc.preload_meshbounds(self.mesh_verts1)
         self.meshbounds2 = (
@@ -2086,9 +2243,9 @@ class NeuronComp(NeuronProcessing):
         Raises:
             ValueError: If the target is not 'a' or 'b'.
         """
-        if target == "a":
+        if target.startswith("a"):
             self.mesh_verts1 = {bid: mesh.vertices for bid, mesh in neulist.items()}
-        elif target == "b":
+        elif target.startswith("b"):
             self.mesh_verts2 = {bid: mesh.vertices for bid, mesh in neulist.items()}
         else:
             raise ValueError("target must be 'a' or 'b'")
@@ -2103,7 +2260,7 @@ class NeuronComp(NeuronProcessing):
     def get_meshverts2(self):
         return self.mesh_verts2
 
-    @classmethod
+    """    @classmethod
     def from_neurons(
         cls,
         neurons1: Mapping[int, MeshNeuron],
@@ -2111,25 +2268,25 @@ class NeuronComp(NeuronProcessing):
         *,
         base_res: float = 8.0,
     ) -> "NeuronComp":
-        """Prepare the existing contact engine from in-memory navis meshes.
+        # Prepare the existing contact engine from in-memory navis meshes.
 
-        Registry keys and neuron IDs must be matching integers. Every mesh must
-        declare the same isotropic scale as ``base_res``; no coordinates, faces
-        or dtypes are converted here. For a NeuronList use ``{n.id: n for n in
-        neurons}`` after checking that IDs are unique.
+        # Registry keys and neuron IDs must be matching integers. Every mesh must
+        # declare the same isotropic scale as ``base_res``; no coordinates, faces
+        # or dtypes are converted here. For a NeuronList use ``{n.id: n for n in
+        # neurons}`` after checking that IDs are unique.
 
-        Mesh objects/arrays are borrowed, not copied. Treat their geometry and
-        units as read-only while this comparison is in use. After transforming,
-        processing or rescaling geometry, discard old contact indices and build
-        a new comparison with this factory; external caches cannot auto-update.
-        The mappings themselves are shallow snapshots.
+        # Mesh objects/arrays are borrowed, not copied. Treat their geometry and
+        # units as read-only while this comparison is in use. After transforming,
+        # processing or rescaling geometry, discard old contact indices and build
+        # a new comparison with this factory; external caches cannot auto-update.
+        # The mappings themselves are shallow snapshots.
 
-        Omitting ``neurons2`` or supplying the same mapping shares both sides'
-        objects, vertices, bounds and trees. Both cohorts must be nonempty.
-        Mesh paths are empty for this in-memory API; the directory constructor
-        and runner CLI remain unchanged. Bounds use vertices only, not attached
-        connectors. Scientific methods and threshold semantics are unchanged.
-        """
+        # Omitting ``neurons2`` or supplying the same mapping shares both sides'
+        # objects, vertices, bounds and trees. Both cohorts must be nonempty.
+        # Mesh paths are empty for this in-memory API; the directory constructor
+        # and runner CLI remain unchanged. Bounds use vertices only, not attached
+        # connectors. Scientific methods and threshold semantics are unchanged.
+        
         scale = preproc._validate_mesh_scale(base_res)
         if not isinstance(neurons1, Mapping) or (
             neurons2 is not None and not isinstance(neurons2, Mapping)
@@ -2167,7 +2324,7 @@ class NeuronComp(NeuronProcessing):
         if same_set:
             comparison.meshpaths2 = comparison.meshpaths1
         return comparison
-
+    """
     def get_vertices(
         self, body_id: int, indices:np.ndarray | None = None, *args, **kwargs
     ) ->np.ndarray:
@@ -2658,8 +2815,8 @@ class NeuronComp(NeuronProcessing):
             res.update({"frac_adj_b": frac_adj_b})
             
         if "save_adj_vertices" in analysis_criteria:
-            res.update({"save_adj_vertices_a": self.mesh_verts1[body_id_a][indices_a]})
-            res.update({"save_adj_vertices_b": self.mesh_verts2[body_id_b][indices_b]})
+            res.update({"adj_vertices_a": self.mesh_verts1[body_id_a][indices_a]})
+            res.update({"adj_vertices_b": self.mesh_verts2[body_id_b][indices_b]})
             
         if "mesh_density" in analysis_criteria:
             # PRECONDITION: WATERTIGHT MESH
