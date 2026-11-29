@@ -8,14 +8,18 @@ from collections.abc import Mapping, Sequence
 from numbers import Integral, Real
 from pathlib import Path
 
-import pint
+from typing import Any
+from navis import MeshNeuron, NeuronList
 import asyncssh
 import navis
 import numpy as np
 import pandas as pd
 from navis.interfaces.neuprint import Client, fetch_mesh_neuron
 from scipy.spatial import KDTree
+import mainproc
+import postproc
 
+from config import RunConfig
 from config import DataConfig, RunConfig, VisualizationConfig
 
 logging.basicConfig(level=logging.INFO)
@@ -24,6 +28,28 @@ logging.basicConfig(level=logging.INFO)
 # CLI input, discovers mesh files, validates their geometry, and prepares the
 # per-body data structures used by the contact-detection code. These helpers are
 # intentionally small and explicit so the scientific steps remain easy to follow.
+
+def fetch_medulla_column_pins(client: Client) -> pd.DataFrame:
+    """Fetch Medulla ColumnPins across both hemispheres and derive roi & hemi."""
+    query_dfpins = """
+    MATCH (p:ColumnPin)
+    WHERE p.`ME(R)` OR p.`ME(L)`
+    RETURN
+        p.olHex1 AS hex1,
+        p.olHex2 AS hex2,
+        CASE WHEN p.`ME(R)` THEN 'ME(R)' ELSE 'ME(L)' END AS roi,
+        CASE WHEN p.`ME(R)` THEN 'R' ELSE 'L' END AS hemi,
+        p.type AS type,
+        p.location.x AS x,
+        p.location.y AS y,
+        p.location.z AS z,
+        p.depth AS depth
+    """
+    df_pins = client.fetch_custom(query_dfpins)
+    df_pins["hex1"] = df_pins["hex1"].astype(int)
+    df_pins["hex2"] = df_pins["hex2"].astype(int)
+    df_pins["hemi"] = df_pins["hemi"].astype(str)
+    return df_pins
 
 """
 def get_unicol_labels(path: Path) -> list[str]:
@@ -943,7 +969,6 @@ async def fetch_via_sftp(
     # Return the paths only after all requested files have downloaded.
     return downloads
 
-# TODO: examine differences between lod=0 and previously used meshes (local and online)
 def fetch_mesh_via_neuprint(c: Client, nl: list[int], lod=0) -> NeuronList:
     """Fetch neurons via neuprint interface "online", requres pre-init neuprint client with loaded api-token and pre-selected dataset
 
