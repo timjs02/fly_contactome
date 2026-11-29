@@ -192,7 +192,6 @@ def pca_tangential_cutoff(
     }
     return clean_verts, clean_faces, info
 
-
 def dm4_bush_pipeline(
     bid: int = 16333,
     label: str = "Dm4",
@@ -387,8 +386,6 @@ def dm4_bush_pipeline(
         "selected_splines": sel_spl,
         "projections": projections,
     }
-
-
 
 def build_splines(df_pins: pd.DataFrame):
     """Build splines from neuprint column pin query result dataframe.
