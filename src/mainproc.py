@@ -3088,6 +3088,13 @@ class NeuronComp(NeuronProcessing):
 
         res: dict[str, Any] = {}
 
+        if "total_area_nm" in analysis_criteria:
+            # compute area via trimesh for all faces of a neuron, not just the contact patch
+            area_a = self.get_meshneuron(id_a).trimesh.area * (self.base_res**2)
+            area_b = self.get_meshneuron(id_b).trimesh.area * (self.base_res**2)
+            res["total_area_nm_a"] = area_a
+            res["total_area_nm_b"] = area_b
+        
         if "shared_voxel_score" in analysis_criteria:
             _, total_contact_score = self.count_contact_vertices_by_voxel(
                 body_id_a=id_a,
