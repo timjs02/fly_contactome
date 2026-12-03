@@ -16,3 +16,4 @@ data/run2.0/Mi1_comp/*.csv
 # generated plotly exports (large; regenerate from notebooks)
 data/results/**/*.html
 data/results/**/*.htm
+.env.src

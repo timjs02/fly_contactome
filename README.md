@@ -1,0 +1,49 @@
+# Fly contactome
+
+Research code for exploring the physical contacts between neurons in fly connectome mesh data.
+
+![Two branching neurons meeting around a highlighted contact patch](assets/neuron-contact-hero.svg)
+
+The project compares neuron mesh geometry to find nearby surface vertices, quantify candidate contact patches, and visualize the results. The notebooks are the best place to see how the analyses are composed.
+
+## Explore the project
+
+| Example                                                                           | What it shows                                                                                                                                         |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`scripts/example_contact.ipynb`](scripts/example_contact.ipynb)                 | A two-neuron contact comparison: fetches meshes for body IDs `61997` and `117461`, calculates contact metrics, then visualizes adjacent vertices. |
+| [`scripts/dm4_analysis_pipeline.ipynb`](scripts/dm4_analysis_pipeline.ipynb)     | An exploratory Dm4 analysis, including local and neuPrint mesh sources and comparisons with other neuron types.                                       |
+| [`scripts/example_bushy_detection.ipynb`](scripts/example_bushy_detection.ipynb) | Experimental bush detection and spline-based analysis using mesh geometry and medulla column data.                                                    |
+
+Important to note, `example_contact.ipynb` connects to neuPrint and needs access credentials configured locally. Keep credentials private; never commit them.
+
+## Contact measurements
+
+The contact example `example_contact.ipynb` uses three settings:
+
+| Setting            |                Example value | Meaning                                                  |
+| ------------------ | ---------------------------: | -------------------------------------------------------- |
+| Distance threshold |              **50 nm** | Distance cutoff used to identify adjacent mesh vertices. |
+| Voxel side length  |             **200 nm** | Grid resolution used by the shared-voxel contact score.  |
+| Coordinate scale   | **8 nm / native unit** | Conversion from mesh coordinates to physical distance.   |
+
+For a neuron pair, the analysis can count shared occupied voxels and estimate contact-patch area on each mesh from its selected vertices. The pair area is the smaller of those two estimates. The example notebook also displays the selected contact vertices on the neuron meshes.
+
+## Code map
+
+- [`src/preproc.py`](src/preproc.py) loads and prepares mesh and dataset inputs.
+- [`src/mainproc.py`](src/mainproc.py) contains the geometry and neuron-pair analysis methods.
+- [`src/postproc.py`](src/postproc.py) exports tabular summaries and creates visualizations and reports.
+- [`src/config.py`](src/config.py) defines the data, analysis, and visualization configuration objects.
+- [`tests/`](tests/) contains the project's test suite and sample meshes.
+
+## Getting set up
+
+Install the Python dependencies:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Open one of the notebooks under [`scripts/`](scripts/) in your notebook environment. The contact example uses neuPrint data; local mesh loading and in-memory analysis helpers are available in `src/preproc.py` and `src/mainproc.py`.
+
+Analysis thresholds and reported contact areas are expressed in nanometres and square nanometres, respectively. Mesh coordinates remain in their dataset-native units and are converted using the configured nanometres-per-native-unit scale.
