@@ -1275,3 +1275,78 @@ def navis_visualize(body_id_mesh_dict: dict[int, navis.MeshNeuron], results: dic
 		),
 	)
 	return fig
+
+def export_to_csv(
+	records: dict[str, Any] | Mapping[str, Any],	
+	export_dir: str | Path,
+	filename: str | Path,
+	other_flags: dict[str, Any] | None = None,
+) -> list[Path]:
+	"""Export contact records or summary statistics to a timestamped CSV file.
+
+	Args:
+		export_dir: Directory in which to save the CSV file.
+		filename: Base CSV filename or relative path beneath ``export_dir``.
+		records: Mapping whose keys become rows in the leftmost ``key`` column
+			and whose values become entries in the ``value`` column.
+		other_flags: Optional metadata to append as CSV columns.
+	Returns:
+		The timestamped path to the exported CSV file.
+
+	Raises:
+		TypeError: If ``filename`` or ``other_flags`` has an invalid type.
+		ValueError: If ``filename`` is invalid or ``records`` cannot form a table.
+	"""
+	export_dir = Path(export_dir).expanduser().resolve()
+	if not isinstance(records, Mapping):
+		raise ValueError("records must be a mapping")
+	if not records:
+		raise ValueError("records must contain at least one column")
+	if other_flags is not None and not isinstance(other_flags, Mapping):
+		raise ValueError("other_flags must be a mapping or None")
+	if isinstance(filename, (bool, bytes)):
+		raise TypeError("filename must be a string or Path")
+
+	try:
+		filename_path = Path(filename)
+	except (TypeError, ValueError) as error:
+		raise TypeError("filename must be a string or Path") from error
+	if filename_path.is_absolute():
+		raise ValueError("filename must be relative to export_dir")
+	if filename_path.suffix.lower() != ".csv":
+		raise ValueError("filename must have a .csv suffix")
+	if filename_path.name in ("", ".", ".."):
+		raise ValueError("filename must name a CSV file")
+
+	try:
+		frame = pd.DataFrame(
+			[
+				{"key": str(key), "value": value}
+				for key, value in records.items()
+			]
+		)
+	except (TypeError, ValueError) as error:
+		raise ValueError("records could not be converted to a CSV table") from error
+	if frame.empty:
+		raise ValueError("records must contain at least one row")
+
+	if other_flags:
+		for column_name, value in other_flags.items():
+			name = str(column_name)
+			if isinstance(value, (list, tuple, np.ndarray, pd.Series)):
+				values = list(value)
+				if len(values) != len(frame):
+					raise ValueError(
+						f"other_flags[{name!r}] has {len(values)} values; "
+						f"expected {len(frame)}"
+					)
+			else:
+				values = [value] * len(frame)
+			frame[name] = values
+
+	export_dir.mkdir(parents=True, exist_ok=True)
+	output_path = _timestamped_path(export_dir / filename_path)
+	output_path.parent.mkdir(parents=True, exist_ok=True)
+	frame.to_csv(output_path, index=False)
+	logging.info("Exported records to %s", output_path)
+	return [output_path]
