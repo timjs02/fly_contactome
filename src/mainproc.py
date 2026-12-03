@@ -2824,6 +2824,14 @@ class NeuronComp(NeuronProcessing):
             np.isfinite(distance_b)
         )
 
+    def get_mesh_surface_area_nm2(self, body_id: int) -> float:
+        """Return the surface area of a mesh in square nanometers."""
+        mesh = self.get_meshneuron(body_id)
+        if not hasattr(mesh, "faces") or not hasattr(mesh, "vertices"):
+            raise ValueError(f"MeshNeuron for body_id {body_id} lacks faces or vertices")
+        
+        return mesh.trimesh.area * (self.base_res**2)
+    
     def count_contact_vertices_by_voxel(
         self,
         body_id_a: int,
@@ -3090,8 +3098,8 @@ class NeuronComp(NeuronProcessing):
 
         if "total_area_nm" in analysis_criteria:
             # compute area via trimesh for all faces of a neuron, not just the contact patch
-            area_a = self.get_meshneuron(id_a).trimesh.area * (self.base_res**2)
-            area_b = self.get_meshneuron(id_b).trimesh.area * (self.base_res**2)
+            area_a = self.get_mesh_surface_area_nm2(id_a)
+            area_b = self.get_mesh_surface_area_nm2(id_b)
             res["total_area_nm_a"] = area_a
             res["total_area_nm_b"] = area_b
         
@@ -3121,9 +3129,8 @@ class NeuronComp(NeuronProcessing):
             area_a, area_b = self.vertex_span_surface_area(
                 id_a, id_b, indices_a, indices_b
             )
-            scale_sq = self.base_res**2
-            total_a = self.get_meshneuron(id_a).trimesh.area * scale_sq
-            total_b = self.get_meshneuron(id_b).trimesh.area * scale_sq
+            total_a = self.get_mesh_surface_area_nm2(id_a)
+            total_b = self.get_mesh_surface_area_nm2(id_b)
             a_frac = area_a / total_a if total_a > 0 else 0.0
             b_frac = area_b / total_b if total_b > 0 else 0.0
             res.update(
