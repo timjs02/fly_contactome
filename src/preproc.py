@@ -12,6 +12,7 @@ from typing import Any
 from navis import MeshNeuron, NeuronList
 import asyncssh
 import navis
+from trimesh import Trimesh
 import numpy as np
 import pandas as pd
 from navis.interfaces.neuprint import Client, fetch_mesh_neuron
@@ -1000,3 +1001,39 @@ def get_mesh_dict(c, body_ids, lod=0):
     ns = fetch_mesh_via_neuprint(c, body_ids, lod=lod)
     mesh_dict = {int(n.id): n for n in ns.neurons}
     return mesh_dict
+
+def navis_fix_mesh_dict(mesh_dict: dict[int, navis.MeshNeuron], flags: dict) -> dict[int, navis.MeshNeuron | Trimesh]:
+    """Fix meshes in a dictionary of MeshNeurons.
+    What fix_mesh does:
+    1. Remove infinite values
+    2. Merge duplicate vertices
+    3. Remove duplicate and degenerate faces
+    4. Fix normals
+    5. Remove unreference vertices
+    6. Remove disconnected fragments (Optional)
+    7. Fill holes (Optional)
+
+    Args:
+        mesh_dict (dict[int, navis.MeshNeuron]): A dictionary mapping body IDs to MeshNeurons.
+        flags (dict): Flags for fixing the meshes.
+            options: 
+            fill_holes :        bool
+                                If True will try to fix holes in the mesh.
+            remove_fragments :  False | int
+                                If a number is given, will iterate over the mesh's
+                                connected components and remove those consisting of less
+                                than the given number of vertices. For example,
+                                `remove_fragments=5` will drop parts of the mesh
+                                that consist of five or less connected vertices.
+            inplace :           bool
+                                If True, will perform fixes on the input mesh. If False,
+                                will make a copy and leave the original untouched.
+
+    Returns:
+        dict[int, navis.MeshNeuron | Trimesh]: A dictionary with the same keys and fixed MeshNeurons as values.
+    """
+    
+    if flags is not None:
+        return {bid: navis.fix_mesh(mesh, inplace=False, **flags) for bid, mesh in mesh_dict.items()}
+    else:
+        return mesh_dict

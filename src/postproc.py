@@ -1253,7 +1253,7 @@ def navis_visualize(body_id_mesh_dict: dict[int, navis.MeshNeuron], results: dic
 			z=results["adj_vertices_a"][:, 2],
 			mode="markers",
 			marker=dict(size=2, color="blue"),
-			name=f"adjacent vertices on {body_ids[0]}",
+			name=f"adjacent vertices on neuron ({body_ids[0]})",
 		)
 	)
 	fig.add_trace(
@@ -1263,7 +1263,7 @@ def navis_visualize(body_id_mesh_dict: dict[int, navis.MeshNeuron], results: dic
 			z=results["adj_vertices_b"][:, 2],
 			mode="markers",
 			marker=dict(size=2, color="green"),
-			name=f"adjacent vertices on {body_ids[1]}",
+			name=f"adjacent vertices on neuron ({body_ids[1]})",
 		)
 	)
 	fig.update_layout(
