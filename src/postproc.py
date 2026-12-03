@@ -14,6 +14,7 @@ import plotly.graph_objects as go
 from matplotlib.figure import Figure
 from mpl_toolkits.mplot3d.art3d import Line3DCollection
 from mpl_toolkits.mplot3d.axes3d import Axes3D
+import navis
 
 # The post-processing layer turns raw per-pair geometry into human-readable
 # reports, summary tables, and visualizations. The helper functions here are
@@ -1233,3 +1234,44 @@ def visualize_contact_results(
 		fig.write_html(output_path, include_plotlyjs=True, auto_open=False)
 		visualizations.append(output_path)
 	return visualizations
+
+
+def navis_visualize(body_id_mesh_dict: dict[int, navis.MeshNeuron], results: dict[str, np.ndarray], body_ids: tuple[int, int]) -> go.Figure:
+	fig = navis.plot3d(
+		[body_id_mesh_dict[body_ids[0]], body_id_mesh_dict[body_ids[1]]],
+		color=["red", "orange"],
+		alpha=[0.5, 0.5],
+		legend_group={body_ids[0]: f"neuron mesh {body_ids[0]}", body_ids[1]: f"neuron mesh {body_ids[1]}"},
+		inline=False,
+		hover_name=True,
+	)  # plot the first neuron mesh in 3D
+
+	fig.add_trace(
+		go.Scatter3d(
+			x=results["adj_vertices_a"][:, 0],
+			y=results["adj_vertices_a"][:, 1],
+			z=results["adj_vertices_a"][:, 2],
+			mode="markers",
+			marker=dict(size=2, color="blue"),
+			name=f"adjacent vertices on {body_ids[0]}",
+		)
+	)
+	fig.add_trace(
+		go.Scatter3d(
+			x=results["adj_vertices_b"][:, 0],
+			y=results["adj_vertices_b"][:, 1],
+			z=results["adj_vertices_b"][:, 2],
+			mode="markers",
+			marker=dict(size=2, color="green"),
+			name=f"adjacent vertices on {body_ids[1]}",
+		)
+	)
+	fig.update_layout(
+		title=f"Contact comparison between body ids {body_ids[0]} and {body_ids[1]}",
+		scene=dict(
+			xaxis_title="X",
+			yaxis_title="Y",
+			zaxis_title="Z",
+		),
+	)
+	return fig

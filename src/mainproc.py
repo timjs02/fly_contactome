@@ -3095,7 +3095,7 @@ class NeuronComp(NeuronProcessing):
                 adj_verts_idx=(indices_a, indices_b),
                 resolution_nm=voxel_size_nm,
             )
-            res["total_contact_score"] = total_contact_score
+            res["shared_voxel_score"] = total_contact_score
 
         if "min_vertex_span_area" in analysis_criteria:
             area_a, area_b = self.vertex_span_surface_area(
