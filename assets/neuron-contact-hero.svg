@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="520" viewBox="0 0 1280 520" role="img" aria-labelledby="title description">
+  <title id="title">Neuron contact analysis</title>
+  <desc id="description">Two branching neuron meshes meet around a softly highlighted contact patch.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#081525"/>
+      <stop offset="0.55" stop-color="#10243a"/>
+      <stop offset="1" stop-color="#10192c"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#71f3e5"/>
+      <stop offset="1" stop-color="#40a9ef"/>
+    </linearGradient>
+    <linearGradient id="coral" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffbf8f"/>
+      <stop offset="1" stop-color="#fb7185"/>
+    </linearGradient>
+    <radialGradient id="contactGlow">
+      <stop offset="0" stop-color="#fff5c3" stop-opacity="0.95"/>
+      <stop offset="0.38" stop-color="#f8a6dc" stop-opacity="0.62"/>
+      <stop offset="1" stop-color="#bb8cff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="softGlow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="10" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="smallGlow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1280" height="520" rx="28" fill="url(#background)"/>
+  <circle cx="820" cy="276" r="230" fill="#22577a" opacity="0.12"/>
+  <path d="M36 434C208 382 266 473 421 433S709 382 852 429S1000 390 1120 430" fill="none" stroke="#86a8c9" stroke-opacity="0.12"/>
+
+  <g font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif">
+    <text x="66" y="82" fill="#9bb6d0" font-size="15" font-weight="700" letter-spacing="3.2">FLY CONTACTOME</text>
+    <text x="66" y="132" fill="#f3f7ff" font-size="34" font-weight="750">Neuron contact analysis</text>
+    <text x="66" y="163" fill="#a8bdd2" font-size="16">Tracing where neuron meshes meet.</text>
+  </g>
+
+  <g transform="translate(-30 0) scale(1.5 1)">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="url(#cyan)" stroke-width="5">
+      <path d="M100 330C167 310 187 268 240 257S327 276 369 243 427 203 477 218 530 262 582 250 627 212 660 209"/>
+      <path d="M238 258C222 219 197 198 163 182M239 257C245 217 267 190 300 171M369 244C354 204 359 174 386 149M478 219C478 183 496 153 526 134M477 219C510 209 538 187 553 156"/>
+      <path d="M319 267C300 298 292 331 303 359M426 228C410 264 415 300 439 326M548 258C550 294 572 320 605 337"/>
+      <path d="M163 182L141 166M300 171L309 145M386 149L402 126M526 134L547 119M303 359L291 383M439 326L454 350M605 337L630 350"/>
+    </g>
+    <g stroke="url(#coral)" stroke-width="5">
+      <path d="M118 385C188 397 221 357 270 348S352 360 399 333 468 293 513 298 565 329 607 314 646 280 681 279"/>
+      <path d="M270 348C262 384 276 414 304 435M399 333C390 370 400 399 428 421M513 298C516 263 538 239 573 225M607 314C631 342 663 351 697 343"/>
+      <path d="M220 366C205 336 181 317 146 310M350 356C342 321 349 291 373 268M468 303C455 273 460 244 481 223"/>
+      <path d="M304 435L324 451M428 421L438 444M573 225L598 207M697 343L725 354M146 310L126 300M373 268L391 246M481 223L495 205"/>
+    </g>
+  </g>
+
+  <g fill="#c6fff7" filter="url(#smallGlow)">
+    <circle cx="240" cy="257" r="4"/><circle cx="369" cy="243" r="4"/>
+    <circle cx="478" cy="219" r="4"/><circle cx="426" cy="228" r="3.5"/>
+    <circle cx="550" cy="258" r="3.5"/><circle cx="319" cy="267" r="3.5"/>
+  </g>
+  <g fill="#ffe1ce" filter="url(#smallGlow)">
+    <circle cx="270" cy="348" r="4"/><circle cx="399" cy="333" r="4"/>
+    <circle cx="513" cy="298" r="4"/><circle cx="468" cy="303" r="3.5"/>
+    <circle cx="607" cy="314" r="3.5"/><circle cx="350" cy="356" r="3.5"/>
+  </g>
+
+  <circle cx="574" cy="276" r="83" fill="url(#contactGlow)" filter="url(#softGlow)"/>
+  <g fill="none" stroke="#fff1cb" stroke-width="2.2" stroke-linecap="round" filter="url(#smallGlow)">
+    <path d="M548 263C558 250 568 250 578 264S598 279 609 266"/>
+    <path d="M544 284C556 270 567 271 578 285S599 300 612 286"/>
+    <path d="M561 246C569 258 569 272 561 283S553 305 563 314"/>
+    <path d="M590 243C581 254 581 270 590 281S600 299 593 311"/>
+  </g>
+  <g fill="#fff5cb">
+    <circle cx="548" cy="263" r="3.5"/><circle cx="578" cy="264" r="3.5"/>
+    <circle cx="609" cy="266" r="3.5"/><circle cx="578" cy="285" r="3.5"/>
+  </g>
+  </g>
+
+  <path d="M918 275C965 262 1008 248 1055 248" fill="none" stroke="#fff0c1" stroke-width="1.5" stroke-dasharray="4 6" opacity="0.75"/>
+  <circle cx="918" cy="275" r="4" fill="#fff5cb"/>
+  <text x="1070" y="244" fill="#f2f7ff" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="700" letter-spacing="1.8">CONTACT PATCH</text>
+  <text x="1070" y="266" fill="#a9bfd5" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="12">Adjacent mesh surfaces</text>
+
+  <g font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" font-weight="700" letter-spacing="1.7">
+    <text x="120" y="475" fill="#6ee8dc">NEURON A</text>
+    <text x="255" y="475" fill="#ffae9f">NEURON B</text>
+  </g>
+  <path d="M66 450H1120" stroke="#90a9c5" stroke-opacity="0.16"/>
+</svg>
