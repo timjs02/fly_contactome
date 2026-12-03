@@ -299,7 +299,7 @@ def get_neuprint_client(tok_path: str, ds: str = "male-cns:v1.0") -> Client:
     """Create a neuprint client for the given dataset and token file.
 
     Args:
-        ds: Dataset name (e.g., "male-cns:v1.0").
+        ds: Dataset name (e.g. "male-cns:v1.0").
         tok_path: Path to a text file containing the neuprint API token.
 
     Returns:
@@ -988,3 +988,15 @@ def fetch_mesh_via_neuprint(c: Client, nl: list[int], lod=0) -> NeuronList:
         parallel=True,
     )
     return ns
+
+def get_mesh_dict(c, body_ids, lod=0):
+    """Fetch neurons via neuprint interface "online", requres pre-init neuprint client with loaded api-token and pre-selected dataset
+
+    Args:
+        c (Client): neuprint interface client object
+        body_ids (list[int]): list of body ids to fetch
+        lod: level of detail, keep default = 0 if goal is highest detail, higher lod -> less detail
+    """
+    ns = fetch_mesh_via_neuprint(c, body_ids, lod=lod)
+    mesh_dict = {int(n.id): n for n in ns.neurons}
+    return mesh_dict
