@@ -46,9 +46,9 @@ def add_metadata(results: dict) -> dict:
         "data": results,
     }
 
-def main(neuprintClass, neuron_type):
+def main(neuprintClass, neuron_type, step):
     # Batch run into increments
-    batches = batch_in_increments(neuprintClass, neuron_type, 250)
+    batches = batch_in_increments(neuprintClass, neuron_type, step)
     results = {}
     for i, batch in enumerate(batches):
         print(f"Starting batch {i} at {datetime.now().strftime("%Y-%m-%d_%Hh-%Mmin-%Ssec")}")
@@ -78,5 +78,5 @@ if __name__== "__main__":
     
     c = preproc.get_neuprint_client(tok_path=str(TOKEN_PATH))
     
-    r = main(neuprintClass=c, neuron_type="Mi1")
+    r = main(neuprintClass=c, neuron_type="Mi1", step=250)
     print(r)
