@@ -518,7 +518,6 @@ def get_all_mesh_paths(mesh_dir: str | Path | None) -> dict[int, str]:
     return mesh_paths
 
 
-# TODO: check codebase on usage logic of faces after deciding on following!
 # TODO: should face reshaping to (N * 3, 3) via np.asarray(faces, dtype=np.int32).reshape((-1, 3)) be changed or not? reshaped version matches navis.MeshNeuron version
 # Example: If your original faces array has a shape of (2, 3, 3) (so 2 triangles, totaling 18 elements), the resulting array will have a shape of (6, 3).
 # [
@@ -990,7 +989,7 @@ def fetch_mesh_via_neuprint(c: Client, nl: list[int], lod=0) -> NeuronList:
     )
     return ns
 
-def get_mesh_dict(c, body_ids, lod=0):
+def get_mesh_dict(c: Client, body_ids: list[int], lod=0):
     """Fetch neurons via neuprint interface "online", requres pre-init neuprint client with loaded api-token and pre-selected dataset
 
     Args:
