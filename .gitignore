@@ -4,9 +4,9 @@
 /.pytest_cache
 /.vscode
 /.kilo
+/.ruff_cache
 fly_contactome.code-workspace
 *__pycache__
-serverconfig.txt
 *.obj
 pyrefly.toml
 data/run2.0/Mi1_comp/*.csv
@@ -17,3 +17,8 @@ data/run2.0/Mi1_comp/*.csv
 data/results/**/*.html
 data/results/**/*.htm
 .env.src
+/scripts/Perplexity*
+/scripts/oldapproaches.ipynb
+/scripts/NAVIS_BRIDGE.md
+/.trunk/*
+!/.trunk/trunk.yaml
