@@ -17,8 +17,6 @@ import numpy as np
 import pandas as pd
 from navis.interfaces.neuprint import Client, fetch_mesh_neuron
 from scipy.spatial import KDTree
-import mainproc
-import postproc
 
 from config import RunConfig
 from config import DataConfig, RunConfig, VisualizationConfig
