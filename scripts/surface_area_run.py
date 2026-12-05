@@ -1,13 +1,11 @@
-from pathlib import Path
-from os import getcwd
-import navis
-import plotly.graph_objects as go
 import sys
-from pathlib import Path
-import sys
-import navis
-import plotly.graph_objects as go
 from datetime import datetime
+from os import getcwd
+from pathlib import Path
+
+import navis
+import pandas as pd
+import plotly.graph_objects as go
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJ_ROOT = SCRIPT_DIR.parent if SCRIPT_DIR.name == "scripts" else SCRIPT_DIR
@@ -18,11 +16,10 @@ for p in (PROJ_ROOT, SRC_DIR):
         sys.path.insert(0, str(p))
 
 TOKEN_PATH = PROJ_ROOT / "token.txt" # path to file containing neuprint token 
-RESULTS_PATH = PROJ_ROOT / "data/results" # path to directory that should store results 
+RESULTS_PATH = PROJ_ROOT / "data/results/surface_area_runs" # path to directory that should store results 
 
-import mainproc
-import preproc
-import postproc
+from src import preproc, postproc, mainproc
+
 
 def batch_in_increments(c, neuron_type, step):
     bodyid_cypher = f"""
@@ -38,45 +35,49 @@ def batch_in_increments(c, neuron_type, step):
     batches = [rres.iloc[i : i + step] for i in range(0, len(rres), step)]
     return batches
 
-def add_metadata(results: dict) -> dict:
-    return {
-        "meta": {
-            "unit": "nm2",
-        },
-        "data": results,
-    }
-
 def main(neuprintClass, neuron_type, step):
-    # Batch run into increments
-    batches = batch_in_increments(neuprintClass, neuron_type, step)
-    results = {}
-    for i, batch in enumerate(batches):
-        print(f"Starting batch {i} at {datetime.now().strftime("%Y-%m-%d_%Hh-%Mmin-%Ssec")}")
-        body_ids = batch["bodyId"].tolist()
+	# Batch run into increments by fetching all meshes of neuron type in increments proportional to step
+	batches = batch_in_increments(neuprintClass, neuron_type, step)
+	all_rows: list[dict[str, object]] = []
 
-        # Build mesh dictionary mapping body id to MeshNeuron object (highest level of detail)
-        body_id_mesh_dict: dict[int, navis.MeshNeuron] = preproc.get_mesh_dict(
-            neuprintClass, body_ids, lod=0
-        )
-        print(f"Constructed mesh map in batch {i}")
-        
-        # Initialize worker class and compute results for current batch
-        worker_class = mainproc.NeuronComp(body_id_mesh_dict)
-        batch_results = {
-            bid: worker_class.get_mesh_surface_area_nm2(body_id=bid)
-            for bid in body_ids
-        }
-        results.update(batch_results)
-        print(f"Surface results in batch {i}:\n{batch_results}")
+	for i, batch in enumerate(batches):
+		print(f"Starting batch {i} at {datetime.now().strftime('%Y-%m-%d_%Hh-%Mmin-%Ssec')}")
+		body_ids = batch["bodyId"].tolist()
 
-    # Export all results with metadata to timestamped csv file in RESULTS_PATH
-    final_form = add_metadata(results)
-    output_path = postproc.export_to_csv(final_form, export_dir=RESULTS_PATH, filename=f"surface-area_{neuron_type}")
-    return output_path
+		# Build mesh dictionary mapping body id to MeshNeuron object (highest level of detail)
+		body_id_mesh_dict: dict[int, navis.MeshNeuron] = preproc.get_mesh_dict(
+			neuprintClass, body_ids, lod=0
+		)
+		print(f"Constructed mesh map in batch {i}")
+
+		# Initialize worker class and compute results for current batch
+		worker_class = mainproc.NeuronComp(body_id_mesh_dict)
+		batch_rows = [
+			{
+				"bodyId": bid,
+				"surface_area_nm2": worker_class.get_mesh_surface_area_nm2(body_id=bid),
+				"neuron_type": neuron_type,
+			}
+			for bid in body_ids
+		]
+		all_rows.extend(batch_rows)
+		print(f"Computed {len(batch_rows)} results in batch {i}")
+
+	meta = postproc.add_metadata(
+		unit="nm2",
+		other_meta={"dataset": "male-cns:v1.0", "source": "fly_contactome"},
+	)
+
+	return postproc.export_to_csv(
+		all_rows,
+		export_dir=RESULTS_PATH,
+		filename=f"surface-area_{neuron_type}.csv",
+		metadata=meta,
+	)
     
 if __name__== "__main__":
     
     c = preproc.get_neuprint_client(tok_path=str(TOKEN_PATH))
     
-    r = main(neuprintClass=c, neuron_type="Mi1", step=250)
+    r = main(neuprintClass=c, neuron_type="Mi4", step=10)
     print(r)

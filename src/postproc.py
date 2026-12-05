@@ -15,7 +15,7 @@ from matplotlib.figure import Figure
 from mpl_toolkits.mplot3d.art3d import Line3DCollection
 from mpl_toolkits.mplot3d.axes3d import Axes3D
 import navis
-
+import json
 # The post-processing layer turns raw per-pair geometry into human-readable
 # reports, summary tables, and visualizations. The helper functions here are
 # intentionally strict about validation so that generated CSVs and figures remain
@@ -1276,34 +1276,106 @@ def navis_visualize(body_id_mesh_dict: dict[int, navis.MeshNeuron], results: dic
 	)
 	return fig
 
+#########################################
+## Used in surface area runs
+#########################################
+
+def add_metadata(
+	unit: str,
+	other_meta: Mapping[str, Any] | None = None,
+) -> dict[str, dict[str, Any]]:
+	"""Build a metadata dictionary containing ``unit`` and optional extra key/value pairs."""
+	cleaned_unit = str(unit).strip()
+	if not cleaned_unit:
+		raise ValueError("unit must be a non-empty string")
+
+	meta: dict[str, Any] = {"unit": cleaned_unit}
+	if other_meta is not None:
+		if not isinstance(other_meta, Mapping):
+			raise ValueError("other_meta must be a mapping or None")
+		for key, value in other_meta.items():
+			cleaned_key = str(key).strip()
+			if not cleaned_key:
+				raise ValueError("Metadata keys must be non-empty strings")
+			if cleaned_key in meta:
+				raise ValueError(f"Duplicate metadata key: {cleaned_key!r}")
+			meta[cleaned_key] = value
+
+	return {"meta": meta}
+
+
+def _records_to_dataframe(
+	records: Mapping[str, Any] | Sequence[Mapping[str, Any]],
+) -> pd.DataFrame:
+	"""Convert a records mapping or non-empty sequence of row mappings into a DataFrame."""
+	if isinstance(records, Mapping):
+		if all(
+			isinstance(v, (list, tuple, np.ndarray, pd.Series)) for v in records.values()
+		):
+			lengths = {len(v) for v in records.values()}
+			if len(lengths) == 1 and next(iter(lengths)) > 0:
+				return pd.DataFrame({str(k): list(v) for k, v in records.items()})
+
+		return pd.DataFrame([{"key": str(k), "value": v} for k, v in records.items()])
+
+	if isinstance(records, Sequence) and not isinstance(records, (str, bytes)):
+		if not records or not all(isinstance(row, Mapping) for row in records):
+			raise ValueError("records sequence must contain non-empty row mappings")
+		return pd.DataFrame([dict(row) for row in records])
+
+	raise ValueError("records must be a mapping or a sequence of row mappings")
+
+
+def _write_meta_json(
+	results_path: Path,
+	metadata: Mapping[str, Any] | None,
+) -> Path:
+	"""Write ``<results_stem>.meta.json`` alongside ``results_path`` with
+	``results_output_path`` at the top level alongside ``meta``.
+	"""
+	if metadata is None:
+		meta_section: dict[str, Any] = {}
+	elif "meta" in metadata and isinstance(metadata["meta"], Mapping):
+		meta_section = dict(metadata["meta"])
+	else:
+		meta_section = {k: v for k, v in metadata.items() if k != "results_output_path"}
+
+	meta_payload: dict[str, Any] = {
+		"meta": meta_section,
+		"results_output_path": str(results_path.resolve()),
+	}
+
+	meta_path = results_path.with_name(f"{results_path.stem}.meta.json")
+	meta_path.parent.mkdir(parents=True, exist_ok=True)
+	with meta_path.open("w", encoding="utf-8") as handle:
+		json.dump(meta_payload, handle, indent=2, default=str)
+	return meta_path
+
+
 def export_to_csv(
-	records: dict[str, Any] | Mapping[str, Any],	
+	records: Mapping[str, Any] | Sequence[Mapping[str, Any]],
 	export_dir: str | Path,
 	filename: str | Path,
 	other_flags: dict[str, Any] | None = None,
-) -> list[Path]:
-	"""Export contact records or summary statistics to a timestamped CSV file.
-
-	Args:
-		export_dir: Directory in which to save the CSV file.
-		filename: Base CSV filename or relative path beneath ``export_dir``.
-		records: Mapping whose keys become rows in the leftmost ``key`` column
-			and whose values become entries in the ``value`` column.
-		other_flags: Optional metadata to append as CSV columns.
-	Returns:
-		The timestamped path to the exported CSV file.
-
-	Raises:
-		TypeError: If ``filename`` or ``other_flags`` has an invalid type.
-		ValueError: If ``filename`` is invalid or ``records`` cannot form a table.
-	"""
-	export_dir = Path(export_dir).expanduser().resolve()
-	if not isinstance(records, Mapping):
-		raise ValueError("records must be a mapping")
+	metadata: dict[str, Any] | None = None,
+) -> Path:
+	"""Export records to a timestamped CSV and write a companion ``<stem>.meta.json`` file."""
+	resolved_export_dir = Path(export_dir).expanduser().resolve()
+	is_valid_mapping = isinstance(records, Mapping)
+	is_valid_row_seq = (
+		isinstance(records, Sequence)
+		and not isinstance(records, (str, bytes))
+		and len(records) > 0
+		and all(isinstance(row, Mapping) for row in records)
+	)
+	if not (is_valid_mapping or is_valid_row_seq):
+		raise ValueError("records must be a non-empty mapping or sequence of row mappings")
 	if not records:
-		raise ValueError("records must contain at least one column")
+		raise ValueError("records must contain at least one entry")
 	if other_flags is not None and not isinstance(other_flags, Mapping):
 		raise ValueError("other_flags must be a mapping or None")
+	if metadata is not None and not isinstance(metadata, Mapping):
+		raise ValueError("metadata must be a mapping or None")
 	if isinstance(filename, (bool, bytes)):
 		raise TypeError("filename must be a string or Path")
 
@@ -1319,14 +1391,12 @@ def export_to_csv(
 		raise ValueError("filename must name a CSV file")
 
 	try:
-		frame = pd.DataFrame(
-			[
-				{"key": str(key), "value": value}
-				for key, value in records.items()
-			]
-		)
-	except (TypeError, ValueError) as error:
+		frame = _records_to_dataframe(records)
+	except ValueError:
+		raise
+	except (TypeError, KeyError) as error:
 		raise ValueError("records could not be converted to a CSV table") from error
+
 	if frame.empty:
 		raise ValueError("records must contain at least one row")
 
@@ -1344,9 +1414,11 @@ def export_to_csv(
 				values = [value] * len(frame)
 			frame[name] = values
 
-	export_dir.mkdir(parents=True, exist_ok=True)
-	output_path = _timestamped_path(export_dir / filename_path)
+	resolved_export_dir.mkdir(parents=True, exist_ok=True)
+	output_path = _timestamped_path(resolved_export_dir / filename_path)
 	output_path.parent.mkdir(parents=True, exist_ok=True)
 	frame.to_csv(output_path, index=False)
-	logging.info("Exported records to %s", output_path)
-	return [output_path]
+
+	meta_path = _write_meta_json(output_path, metadata)
+	logging.info("Exported records to %s and metadata to %s", output_path, meta_path)
+	return output_path

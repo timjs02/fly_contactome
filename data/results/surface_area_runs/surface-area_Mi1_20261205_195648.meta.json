@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "unit": "nm2",
+    "dataset": "male-cns:v1.0",
+    "source": "fly_contactome"
+  },
+  "results_output_path": "/mnt/hdd/Projects/Uni/hiesinger_lab/fly_contactome/data/results/surface-area_Mi1_20261205_195648.csv"
+}
