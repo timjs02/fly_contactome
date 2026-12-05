@@ -74,10 +74,9 @@ def main(neuprintClass, neuron_type, step):
 		filename=f"surface-area_{neuron_type}.csv",
 		metadata=meta,
 	)
-    
+
 if __name__== "__main__":
-    
     c = preproc.get_neuprint_client(tok_path=str(TOKEN_PATH))
     
     r = main(neuprintClass=c, neuron_type="Mi4", step=10)
-    print(r)
+    r1 = main(neuprintClass=c, neuron_type="Mi9", step=10)
