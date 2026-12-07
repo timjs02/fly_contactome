@@ -89,6 +89,68 @@ def test_contact_area_returns_zero_for_empty_adjacent_patch():
     assert area_nm2 == 0.0
 
 
+def test_vertex_span_area_checks_near_equal_nearest_neighbor_spacing():
+    angles = np.arange(6) * (np.pi / 3)
+    regular_neighborhood = np.vstack(
+        (
+            [0.0, 0.0, 0.0],
+            np.column_stack((np.cos(angles), np.sin(angles), np.zeros(6))),
+        )
+    )
+    neurons = {
+        body_id: NeuronComp.wrap_mesh_as_neuron(body_id, regular_neighborhood)
+        for body_id in (1, 2)
+    }
+    comparison = NeuronComp(neurons=neurons, base_res=1.0)
+
+    assert comparison.check_vertex_span_surface_area_assumptions(1, np.array([0]))
+    area_a, area_b = comparison.vertex_span_surface_area(
+        1,
+        2,
+        np.array([0]),
+        np.array([0]),
+        weight_by_contact_neighbors=False,
+    )
+
+    np.testing.assert_allclose((area_a, area_b), (np.sqrt(3) / 2, np.sqrt(3) / 2))
+
+
+def test_vertex_span_area_rejects_irregular_nearest_neighbor_spacing():
+    irregular_neighborhood = np.column_stack(
+        (np.array([0.0, 1.0, 3.0, 6.0, 10.0, 15.0, 21.0]), np.zeros((7, 2)))
+    )
+    regular_neighborhood = np.vstack(
+        (
+            [0.0, 0.0, 0.0],
+            np.column_stack(
+                (
+                    np.cos(np.arange(6) * (np.pi / 3)),
+                    np.sin(np.arange(6) * (np.pi / 3)),
+                    np.zeros(6),
+                )
+            ),
+        )
+    )
+    neurons = {
+        1: NeuronComp.wrap_mesh_as_neuron(1, irregular_neighborhood),
+        2: NeuronComp.wrap_mesh_as_neuron(2, regular_neighborhood),
+    }
+    comparison = NeuronComp(neurons=neurons, base_res=1.0)
+
+    assert not comparison.check_vertex_span_surface_area_assumptions(
+        1,
+        np.array([0]),
+    )
+    with pytest.raises(ValueError, match="local vertex-spacing assumptions"):
+        comparison.vertex_span_surface_area(
+            1,
+            2,
+            np.array([0]),
+            np.array([0]),
+            weight_by_contact_neighbors=False,
+        )
+
+
 def test_compare_pair_reports_combined_adjacent_vertex_fraction(tmp_path):
     mesh_dir_a = tmp_path / "mesh-a"
     mesh_dir_b = tmp_path / "mesh-b"
