@@ -44,6 +44,27 @@ The contact example `example_contact.ipynb` uses three settings:
 
 For a neuron pair, the analysis can count shared occupied voxels and estimate contact-patch area on each mesh from its selected vertices. The pair area is the smaller of those two estimates. The example notebook also displays the selected contact vertices on the neuron meshes.
 
+For an alternate, sampling-based surface-proximity estimate, request the
+`sampled_surface_proximity` analysis criterion. It samples each triangle at its
+vertices, edge midpoints, and centroid, then measures each sample's closest
+distance to the other mesh's triangles. The returned near-area values are
+area-weighted estimates, not exact patch areas; the method supports open meshes
+and does not directly imply biological contact.
+
+`NeuronDetection.find_nearby_neurons` provides an ROI-scoped nearest-neuron
+search. It finds the source neuron's intersected ROIs, queries neurons in any
+of those ROIs, and ranks their fetched meshes by exact FCL triangle-surface
+distance. `threshold_nm` is optional; when supplied, it is an inclusive
+maximum distance. Standard neuPrint neuron queries do not expose per-neuron
+mesh bounding boxes, so the search computes AABBs from fetched mesh vertices.
+Candidates are fetched in batches; local bounds prune FCL calculations, not
+network transfers, so searching without a distance cutoff can be data-intensive.
+
+```python
+detector = mainproc.NeuronDetection(client, base_res=8.0)
+ranked_neighbors = detector.find_nearby_neurons(bodyId=12345, threshold_nm=500)
+```
+
 ## Code map
 
 - [`src/`](src/.) main application source code
