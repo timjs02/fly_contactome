@@ -2933,6 +2933,7 @@ class NeuronComp(NeuronProcessing):
         }
         self._bounds = preproc.preload_meshbounds(self._vertices)
         self._trees = preproc.preload_meshtrees(self._vertices)
+        self._surface_meshes: dict[int, ncollpyde.Volume] = {}
 
     # ------------------------------------------------------------------
     # Validation & Unified Lookup Helpers
@@ -2979,6 +2980,7 @@ class NeuronComp(NeuronProcessing):
         self._vertices[key] = verts_arr
         self._bounds[key] = preproc.preload_meshbounds({key: verts_arr})[key]
         self._trees[key] = preproc.preload_meshtrees({key: verts_arr})[key]
+        self._surface_meshes.pop(key, None)
 
     # ------------------------------------------------------------------
     # Geometric & Contact Methods
@@ -3202,7 +3204,68 @@ class NeuronComp(NeuronProcessing):
         if batch:
             yield batch
 
-    # TODO recheck assumptions about barycentric area and equilateral mesh
+    def check_vertex_span_surface_area_assumptions(
+        self,
+        body_id: int,
+        vertex_indices: np.ndarray,
+        k_ring: int = 6,
+        relative_tolerance: float = 0.1,
+    ) -> bool:
+        """Check whether selected vertices have near-equal k-neighbor spacing.
+
+        For every selected vertex, the relative spread
+        ``(max(neighbor_distances) - min(neighbor_distances)) / mean(...)``
+        among its ``k_ring`` nearest other vertices must not exceed
+        ``relative_tolerance``. This is a vertex-only screening check for the
+        approximately equilateral, locally uniform sampling assumed by
+        :meth:`vertex_span_surface_area`; it cannot verify triangle shape or
+        mesh connectivity.
+
+        Returns ``True`` when the selected neighborhoods pass, ``False`` when
+        there are too few vertices or the spacing criterion fails. Invalid
+        indices or options raise ``ValueError``.
+        """
+        key = self._check_body_id(body_id)
+        if isinstance(k_ring, bool) or not isinstance(k_ring, Integral) or k_ring < 2:
+            raise ValueError("k_ring must be an integer of at least 2")
+        if isinstance(relative_tolerance, bool):
+            raise ValueError("relative_tolerance must be finite and non-negative")
+        try:
+            tolerance = float(relative_tolerance)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                "relative_tolerance must be finite and non-negative"
+            ) from exc
+        if not np.isfinite(tolerance) or tolerance < 0:
+            raise ValueError("relative_tolerance must be finite and non-negative")
+
+        vertices = self._vertices[key]
+        indices = np.asarray(vertex_indices)
+        if indices.ndim != 1 or (
+            indices.size > 0 and not np.issubdtype(indices.dtype, np.integer)
+        ):
+            raise ValueError("vertex_indices must be a 1D integer array")
+        if indices.size == 0:
+            return True
+        if indices.min() < 0 or indices.max() >= len(vertices):
+            raise ValueError("vertex_indices contain out-of-range values")
+        if len(vertices) <= k_ring:
+            return False
+
+        unique_indices = np.unique(indices)
+        distances, _ = self._trees[key].query(
+            vertices[unique_indices],
+            k=k_ring + 1,
+        )
+        neighbor_distances = np.asarray(distances, dtype=float)[:, 1:]
+        means = neighbor_distances.mean(axis=1)
+        valid_means = np.isfinite(means) & (means > 0)
+        relative_spread = np.full(means.shape, np.inf, dtype=float)
+        relative_spread[valid_means] = (
+            np.ptp(neighbor_distances[valid_means], axis=1) / means[valid_means]
+        )
+        return bool(np.all(relative_spread <= tolerance))
+
     def vertex_span_surface_area(
         self,
         body_id_a: int,
@@ -3212,10 +3275,32 @@ class NeuronComp(NeuronProcessing):
         k_ring: int = 6,
         weight_by_contact_neighbors: bool = True,
     ) -> tuple[np.float64, np.float64]:
-        """Estimate dual-cell surface area (in nm²) spanned by selected vertices per body ID."""
+        """Estimate contact-patch area on each mesh, returning ``(area_a, area_b)`` in nm².
+
+        For each mesh, ``indices_a`` or ``indices_b`` selects contact vertices.
+        For every unique selected vertex, the method averages distances to its
+        ``k_ring`` nearest *other vertices* (a spatial neighborhood, not mesh
+        topology). It estimates that vertex's area as
+        ``(sqrt(3) / 2) * mean_distance**2``, the area per vertex of a regular
+        equilateral triangular tessellation with approximately six neighbors.
+        This assumes roughly uniform vertex spacing and locally near-equilateral
+        sampling; it is not an exact barycentric or face-area calculation and
+        does not use mesh faces.
+
+        If ``weight_by_contact_neighbors`` is true, each estimate is multiplied
+        by the fraction of those nearest neighbors also selected as contact
+        vertices, reducing contributions near the patch boundary. The weighted
+        estimates are summed and converted from native-unit² to nm² using
+        ``base_res**2``. Thus the result is an approximate area for each
+        vertex patch, and may be inaccurate for irregularly sampled meshes,
+        boundaries, or non-triangular local topology. Before estimating, each
+        nonempty patch must pass
+        :meth:`check_vertex_span_surface_area_assumptions` with its default
+        10% relative-spread tolerance; a failed check raises ``ValueError``.
+        """
         base_res = self._validate_positive_finite(self.base_res, "base_res")
-        if k_ring < 1:
-            raise ValueError("k_ring must be at least 1")
+        if isinstance(k_ring, bool) or not isinstance(k_ring, Integral) or k_ring < 2:
+            raise ValueError("k_ring must be an integer of at least 2")
 
         id_a = self._check_body_id(body_id_a)
         id_b = self._check_body_id(body_id_b)
@@ -3243,6 +3328,16 @@ class NeuronComp(NeuronProcessing):
 
             if idx_arr.min() < 0 or idx_arr.max() >= len(full_verts):
                 raise ValueError(f"{name} indices contain out-of-range values")
+
+            if not self.check_vertex_span_surface_area_assumptions(
+                bid,
+                idx_arr,
+                k_ring=k_ring,
+            ):
+                raise ValueError(
+                    f"{name} does not meet the local vertex-spacing assumptions "
+                    "for vertex_span_surface_area"
+                )
             
             # Deduplicate indices via a boolean mask over the full vertex array
             contact_mask = np.zeros(len(full_verts), dtype=bool)
