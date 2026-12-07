@@ -88,6 +88,36 @@ def test_contact_area_returns_zero_for_empty_adjacent_patch():
     assert area_nm2 == 0.0
 
 
+def test_compare_pair_reports_combined_adjacent_vertex_fraction(tmp_path):
+    mesh_dir_a = tmp_path / "mesh-a"
+    mesh_dir_b = tmp_path / "mesh-b"
+    mesh_dir_a.mkdir()
+    mesh_dir_b.mkdir()
+    (mesh_dir_a / "1.obj").write_text(
+        "v 0 0 0\nv 1 0 0\nv 5 0 0\n",
+        encoding="utf-8",
+    )
+    (mesh_dir_b / "2.obj").write_text(
+        "v 0.1 0 0\nv 1.1 0 0\nv 8 0 0\n",
+        encoding="utf-8",
+    )
+    comparison = NeuronComp.from_obj_dir(
+        mesh_dir_a,
+        mesh_dir_b,
+        base_res=1.0,
+    )
+
+    result = comparison.compare_pair_in_memory(
+        1,
+        2,
+        threshold_nm=0.2,
+        voxel_size_nm=1.0,
+        analysis_criteria=["combined_frac_adj_verts"],
+    )
+
+    assert result == {"combined_frac_adj": 4 / 6}
+
+
 def test_load_obj_mesh_triangulates_polygons_with_negative_indices(tmp_path):
     obj_path = tmp_path / "quad.obj"
     obj_path.write_text(
