@@ -967,20 +967,27 @@ async def fetch_via_sftp(
     # Return the paths only after all requested files have downloaded.
     return downloads
 
-def fetch_mesh_via_neuprint(c: Client, nl: list[int], lod=0) -> NeuronList:
+def fetch_mesh_via_neuprint(
+    c: Client,
+    nl: list[int],
+    lod: int = 0,
+    *,
+    with_synapses: bool = True,
+) -> NeuronList:
     """Fetch neurons via neuprint interface "online", requres pre-init neuprint client with loaded api-token and pre-selected dataset
 
     Args:
         c (Client): neuprint interface client object
         nl (list[int]): list of body ids to fetch
         lod: level of detail, keep default = 0 if goal is highest detail, higher lod -> less detail
+        with_synapses: Whether to fetch synapses along with each mesh.
     """
 
     ns = fetch_mesh_neuron(
         nl,
         client=c,
         lod=lod,
-        with_synapses=True,
+        with_synapses=with_synapses,
         missing_mesh="raise",
         max_threads=os.cpu_count() or 1,
         parallel=True,
