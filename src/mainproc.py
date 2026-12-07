@@ -3154,6 +3154,13 @@ class NeuronComp(NeuronProcessing):
                 }
             )
 
+        if "combined_frac_adj_verts" in analysis_criteria:
+            total_verts = len(self._vertices[id_a]) + len(self._vertices[id_b])
+            total_adjacent_verts = len(indices_a) + len(indices_b)
+            res["combined_frac_adj"] = (
+                total_adjacent_verts / total_verts if total_verts > 0 else 0.0
+            )
+
         if "save_adj_vertices" in analysis_criteria:
             res["adj_vertices_a"] = self._vertices[id_a][indices_a]
             res["adj_vertices_b"] = self._vertices[id_b][indices_b]
