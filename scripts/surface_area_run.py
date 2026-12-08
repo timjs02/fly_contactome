@@ -40,14 +40,20 @@ def main(neuprintClass, neuron_type, step):
 	batches = batch_in_increments(neuprintClass, neuron_type, step)
 	all_rows: list[dict[str, object]] = []
 
+	flags_var = {"fill_holes": True, "remove_fragments": 5, "inplace": True}
+
 	for i, batch in enumerate(batches):
 		print(f"Starting batch {i} at {datetime.now().strftime('%Y-%m-%d_%Hh-%Mmin-%Ssec')}")
 		body_ids = batch["bodyId"].tolist()
 
 		# Build mesh dictionary mapping body id to MeshNeuron object (highest level of detail)
-		body_id_mesh_dict: dict[int, navis.MeshNeuron] = preproc.get_mesh_dict(
+		body_id_mesh_dict: dict[int, navis.core.MeshNeuron] = preproc.get_mesh_dict(
 			neuprintClass, body_ids, lod=0
 		)
+
+		# Heal meshes and compare results to original meshes to ensure no significant changes in surface area
+		body_id_mesh_dict = preproc.navis_fix_mesh_dict(body_id_mesh_dict, flags=flags_var)
+
 		print(f"Constructed mesh map in batch {i}")
 
 		# Initialize worker class and compute results for current batch
@@ -65,18 +71,18 @@ def main(neuprintClass, neuron_type, step):
 
 	meta = postproc.add_metadata(
 		unit="nm2",
-		other_meta={"dataset": "male-cns:v1.0", "source": "fly_contactome"},
+		other_meta={"dataset": "male-cns:v1.0", "source": "fly_contactome", "fetching_batch_step": step, "neuron_type": neuron_type, "mesh_healing_flags": flags_var},
 	)
 
 	return postproc.export_to_csv(
 		all_rows,
 		export_dir=RESULTS_PATH,
-		filename=f"surface-area_{neuron_type}.csv",
+		filename=f"surface-area_healed-meshes_{neuron_type}.csv",
 		metadata=meta,
 	)
 
 if __name__== "__main__":
     c = preproc.get_neuprint_client(tok_path=str(TOKEN_PATH))
-    
-    r = main(neuprintClass=c, neuron_type="Mi4", step=10)
-    r1 = main(neuprintClass=c, neuron_type="Mi9", step=10)
+    r0 = main(neuprintClass=c, neuron_type="Mi1", step=5)
+    r = main(neuprintClass=c, neuron_type="Mi4", step=5)
+    r1 = main(neuprintClass=c, neuron_type="Mi9", step=5)
