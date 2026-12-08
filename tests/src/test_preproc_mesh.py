@@ -1,14 +1,17 @@
 import sys
+import warnings
 from pathlib import Path
 
 import navis
 import numpy as np
+import pytest
 import trimesh
 
 CONTACTOME_DIR = Path(__file__).resolve().parents[1]
 if str(CONTACTOME_DIR) not in sys.path:
     sys.path.insert(0, str(CONTACTOME_DIR))
 
+import preproc
 from preproc import navis_fix_mesh_dict
 
 
@@ -57,3 +60,38 @@ def test_navis_fix_mesh_dict_inplace_updates_fragment_removed_mesh():
 
     assert fixed is mesh
     assert len(mesh.vertices) == 4
+
+
+def test_navis_fix_mesh_dict_aggregates_runtime_warnings_and_exceptions(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    warning_mesh = _disconnected_mesh_neuron()
+    error_mesh = _disconnected_mesh_neuron()
+    successful_mesh = _disconnected_mesh_neuron()
+    processed: list[navis.MeshNeuron] = []
+
+    def fake_fix_mesh_neuron(
+        mesh: navis.MeshNeuron,
+        fill_holes: bool = False,
+    ) -> navis.MeshNeuron:
+        processed.append(mesh)
+        if mesh is warning_mesh:
+            warnings.warn("zero-volume geometry", RuntimeWarning)
+        elif mesh is error_mesh:
+            raise ValueError("invalid mesh")
+        return mesh
+
+    monkeypatch.setattr(preproc, "fix_mesh_neuron", fake_fix_mesh_neuron)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        navis_fix_mesh_dict(
+            {101: warning_mesh, 202: error_mesh, 303: successful_mesh},
+            {"fill_holes": False, "remove_fragments": False, "inplace": True},
+        )
+
+    message = str(exc_info.value)
+    assert "body ID 101" in message
+    assert "RuntimeWarning: zero-volume geometry" in message
+    assert "body ID 202" in message
+    assert "ValueError: invalid mesh" in message
+    assert processed == [warning_mesh, error_mesh, successful_mesh]

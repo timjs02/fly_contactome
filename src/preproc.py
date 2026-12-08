@@ -4,6 +4,7 @@ import json
 import json
 import logging
 import os
+import warnings
 from collections.abc import Mapping, Sequence
 from numbers import Integral, Real
 from pathlib import Path
@@ -17,8 +18,6 @@ import numpy as np
 import pandas as pd
 from navis.interfaces.neuprint import Client, fetch_mesh_neuron
 from scipy.spatial import KDTree
-from scipy.sparse import csr_matrix
-from scipy.sparse.csgraph import connected_components
 
 from config import RunConfig
 from config import DataConfig, RunConfig, VisualizationConfig
@@ -1008,41 +1007,24 @@ def get_mesh_dict(c: Client, body_ids: list[int], lod=0):
     mesh_dict = {int(n.id): navis.core.MeshNeuron(n) for n in ns.neurons}
     return mesh_dict
 
-def remove_small_mesh_fragments(mesh: Trimesh, threshold: int) -> None:
+###
+### Functions for fixing meshes
+###
+
+def remove_small_mesh_fragments(
+    mesh: navis.core.MeshNeuron,
+    threshold: int,
+) -> None:
     """Remove connected vertex components no larger than threshold."""
-    vertex_count = mesh.vertices.shape[0]
-    faces = np.asarray(mesh.faces)
-
-    if len(faces):
-        rows = np.concatenate((faces[:, 0], faces[:, 1], faces[:, 1],
-                               faces[:, 2], faces[:, 2], faces[:, 0]))
-        cols = np.concatenate((faces[:, 1], faces[:, 0], faces[:, 2],
-                               faces[:, 1], faces[:, 0], faces[:, 2]))
-        adjacency = csr_matrix(
-            (np.ones(len(rows), dtype=np.uint8), (rows, cols)),
-            shape=(vertex_count, vertex_count),
-        )
-    else:
-        adjacency = csr_matrix((vertex_count, vertex_count), dtype=np.uint8)
-
-    component_count, labels = connected_components(
-        adjacency,
-        directed=False,
-        return_labels=True,
-    )
-
-    to_drop: list[int] = []
-    for component in range(component_count):
-        vertices = np.flatnonzero(labels == component)
-        if len(vertices) <= threshold:
-            to_drop.extend(vertices.tolist())
-
-    remove = np.isin(np.arange(vertex_count), to_drop)
-    mesh.update_vertices(~remove)
-
-###
-### Fixing meshes
-###
+    trimesh_mesh = mesh.trimesh
+    to_drop = [
+        vertex
+        for component in navis.graph.graph_utils._connected_components(mesh)
+        if len(component) <= threshold
+        for vertex in component
+    ]
+    remove = np.isin(np.arange(len(trimesh_mesh.vertices)), to_drop)
+    trimesh_mesh.update_vertices(~remove)
 
 def fix_mesh_neuron(mesh: navis.core.MeshNeuron, fill_holes: bool = False) -> navis.core.MeshNeuron:
     """Apply compatible Trimesh cleanup and map it back to a MeshNeuron."""
@@ -1107,6 +1089,7 @@ def navis_fix_mesh_dict(mesh_dict: dict[int, navis.core.MeshNeuron], flags: dict
         return mesh_dict
 
     fixed_meshes: dict[int, navis.core.MeshNeuron | Trimesh] = {}
+    failures: dict[int, str] = {}
     remove_fragments = flags.get("remove_fragments", False)
     fill_holes = bool(flags.get("fill_holes", False))
     inplace = bool(flags.get("inplace", False))
@@ -1114,16 +1097,41 @@ def navis_fix_mesh_dict(mesh_dict: dict[int, navis.core.MeshNeuron], flags: dict
     for bid, mesh in mesh_dict.items():
         if not isinstance(mesh, navis.core.MeshNeuron) or mesh is None:
             continue
-        working_mesh = mesh if inplace else mesh.copy()
-        if remove_fragments:
-            remove_small_mesh_fragments(
-                working_mesh.trimesh,
-                threshold=int(remove_fragments),
-            )
+        body_failures: list[str] = []
+        fixed_mesh: navis.core.MeshNeuron | Trimesh = mesh
+        with warnings.catch_warnings(record=True) as caught_warnings:
+            warnings.simplefilter("always", RuntimeWarning)
+            try:
+                working_mesh = mesh if inplace else mesh.copy()
+                if remove_fragments:
+                    remove_small_mesh_fragments(
+                        working_mesh,
+                        threshold=int(remove_fragments),
+                    )
 
-        fixed_meshes[bid] = fix_mesh_neuron(
-            working_mesh,
-            fill_holes=fill_holes,
+                fixed_mesh = fix_mesh_neuron(
+                    working_mesh,
+                    fill_holes=fill_holes,
+                )
+            except Exception as exc:
+                body_failures.append(f"{type(exc).__name__}: {exc}")
+
+        body_failures.extend(
+            f"{warning.category.__name__}: {warning.message}"
+            for warning in caught_warnings
+            if issubclass(warning.category, RuntimeWarning)
+        )
+        if body_failures:
+            failures[bid] = "; ".join(body_failures)
+        else:
+            fixed_meshes[bid] = fixed_mesh
+
+    if failures:
+        failure_details = "; ".join(
+            f"body ID {body_id}: {details}" for body_id, details in failures.items()
+        )
+        raise RuntimeError(
+            f"Mesh fixing failed for {len(failures)} body ID(s): {failure_details}"
         )
 
     return fixed_meshes
