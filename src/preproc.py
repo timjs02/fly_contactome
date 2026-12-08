@@ -9,7 +9,7 @@ from numbers import Integral, Real
 from pathlib import Path
 
 from typing import Any
-from navis import MeshNeuron, NeuronList
+from navis.core import MeshNeuron, NeuronList
 import asyncssh
 import navis
 from trimesh import Trimesh
@@ -17,6 +17,8 @@ import numpy as np
 import pandas as pd
 from navis.interfaces.neuprint import Client, fetch_mesh_neuron
 from scipy.spatial import KDTree
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
 
 from config import RunConfig
 from config import DataConfig, RunConfig, VisualizationConfig
@@ -1003,10 +1005,74 @@ def get_mesh_dict(c: Client, body_ids: list[int], lod=0):
         lod: level of detail, keep default = 0 if goal is highest detail, higher lod -> less detail
     """
     ns = fetch_mesh_via_neuprint(c, body_ids, lod=lod)
-    mesh_dict = {int(n.id): n for n in ns.neurons}
+    mesh_dict = {int(n.id): navis.core.MeshNeuron(n) for n in ns.neurons}
     return mesh_dict
 
-def navis_fix_mesh_dict(mesh_dict: dict[int, navis.MeshNeuron], flags: dict) -> dict[int, navis.MeshNeuron | Trimesh]:
+def remove_small_mesh_fragments(mesh: Trimesh, threshold: int) -> None:
+    """Remove connected vertex components no larger than threshold."""
+    vertex_count = mesh.vertices.shape[0]
+    faces = np.asarray(mesh.faces)
+
+    if len(faces):
+        rows = np.concatenate((faces[:, 0], faces[:, 1], faces[:, 1],
+                               faces[:, 2], faces[:, 2], faces[:, 0]))
+        cols = np.concatenate((faces[:, 1], faces[:, 0], faces[:, 2],
+                               faces[:, 1], faces[:, 0], faces[:, 2]))
+        adjacency = csr_matrix(
+            (np.ones(len(rows), dtype=np.uint8), (rows, cols)),
+            shape=(vertex_count, vertex_count),
+        )
+    else:
+        adjacency = csr_matrix((vertex_count, vertex_count), dtype=np.uint8)
+
+    component_count, labels = connected_components(
+        adjacency,
+        directed=False,
+        return_labels=True,
+    )
+
+    to_drop: list[int] = []
+    for component in range(component_count):
+        vertices = np.flatnonzero(labels == component)
+        if len(vertices) <= threshold:
+            to_drop.extend(vertices.tolist())
+
+    remove = np.isin(np.arange(vertex_count), to_drop)
+    mesh.update_vertices(~remove)
+
+###
+### Fixing meshes
+###
+
+def fix_mesh_neuron(mesh: navis.core.MeshNeuron, fill_holes: bool = False) -> navis.core.MeshNeuron:
+    """Apply compatible Trimesh cleanup and map it back to a MeshNeuron."""
+    trimesh_mesh = mesh.trimesh
+
+    if fill_holes:
+        trimesh_mesh.fill_holes()
+
+    trimesh_mesh.remove_infinite_values()
+    trimesh_mesh.merge_vertices()
+
+    if len(trimesh_mesh.faces):
+        sorted_faces = np.sort(np.asarray(trimesh_mesh.faces), axis=1)
+        _, unique_indices = np.unique(sorted_faces, axis=0, return_index=True)
+        keep_faces = np.zeros(len(trimesh_mesh.faces), dtype=bool)
+        keep_faces[np.sort(unique_indices)] = True
+        trimesh_mesh.update_faces(keep_faces)
+
+    degenerate = trimesh_mesh.nondegenerate_faces()
+    if len(degenerate) == len(trimesh_mesh.faces):
+        trimesh_mesh.update_faces(degenerate)
+
+    trimesh_mesh.fix_normals()
+    trimesh_mesh.remove_unreferenced_vertices()
+
+    mesh.vertices, mesh.faces = trimesh_mesh.vertices, trimesh_mesh.faces
+    mesh._clear_temp_attr()
+    return mesh
+
+def navis_fix_mesh_dict(mesh_dict: dict[int, navis.core.MeshNeuron], flags: dict) -> dict[int, navis.core.MeshNeuron | Trimesh]:
     """Fix meshes in a dictionary of MeshNeurons.
     What fix_mesh does:
     1. Remove infinite values
@@ -1037,7 +1103,27 @@ def navis_fix_mesh_dict(mesh_dict: dict[int, navis.MeshNeuron], flags: dict) -> 
         dict[int, navis.MeshNeuron | Trimesh]: A dictionary with the same keys and fixed MeshNeurons as values.
     """
     
-    if flags is not None:
-        return {bid: navis.fix_mesh(mesh, inplace=False, **flags) for bid, mesh in mesh_dict.items()}
-    else:
+    if flags is None:
         return mesh_dict
+
+    fixed_meshes: dict[int, navis.core.MeshNeuron | Trimesh] = {}
+    remove_fragments = flags.get("remove_fragments", False)
+    fill_holes = bool(flags.get("fill_holes", False))
+    inplace = bool(flags.get("inplace", False))
+
+    for bid, mesh in mesh_dict.items():
+        if not isinstance(mesh, navis.core.MeshNeuron) or mesh is None:
+            continue
+        working_mesh = mesh if inplace else mesh.copy()
+        if remove_fragments:
+            remove_small_mesh_fragments(
+                working_mesh.trimesh,
+                threshold=int(remove_fragments),
+            )
+
+        fixed_meshes[bid] = fix_mesh_neuron(
+            working_mesh,
+            fill_holes=fill_holes,
+        )
+
+    return fixed_meshes
