@@ -165,8 +165,7 @@ def test_compare_pair_reports_combined_adjacent_vertex_fraction(tmp_path):
         encoding="utf-8",
     )
     comparison = NeuronComp.from_obj_dir(
-        mesh_dir_a,
-        mesh_dir_b,
+        [mesh_dir_a, mesh_dir_b],
         base_res=1.0,
     )
 
@@ -179,6 +178,32 @@ def test_compare_pair_reports_combined_adjacent_vertex_fraction(tmp_path):
     )
 
     assert result == {"combined_frac_adj": 4 / 6}
+
+
+def test_load_dir_accepts_multiple_mesh_directories(tmp_path):
+    mesh_dirs = [tmp_path / f"mesh-{index}" for index in range(3)]
+    for body_id, mesh_dir in enumerate(mesh_dirs, start=1):
+        mesh_dir.mkdir()
+        (mesh_dir / f"{body_id}.obj").write_text(
+            "v 0 0 0\nv 1 0 0\nv 0 1 0\n",
+            encoding="utf-8",
+        )
+
+    comparison = NeuronComp(load_dir=True, meshdirs=mesh_dirs)
+
+    assert set(comparison.neurons) == {1, 2, 3}
+
+
+@pytest.mark.parametrize(
+    ("meshdirs", "message"),
+    [
+        (None, "meshdirs is required"),
+        ([], "meshdirs must contain at least one directory"),
+    ],
+)
+def test_load_dir_requires_mesh_directories(meshdirs, message):
+    with pytest.raises(ValueError, match=message):
+        NeuronComp(load_dir=True, meshdirs=meshdirs)
 
 
 def test_load_obj_mesh_triangulates_polygons_with_negative_indices(tmp_path):

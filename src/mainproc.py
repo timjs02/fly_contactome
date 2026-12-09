@@ -2756,11 +2756,9 @@ class NeuronComp(NeuronProcessing):
 
     Args:
         neurons: Mapping of body IDs to ``navis.MeshNeuron`` objects.
-        load_dir: If ``True``, load meshes from ``meshdir`` (and optional
-            ``meshdir_b``) via ``preproc``.
-        meshdir: Primary directory containing numeric-ID ``.obj`` meshes.
-        meshdir_b: Optional second directory whose meshes are merged into the
-            unified ``neurons`` mapping.
+        load_dir: If ``True``, load meshes from ``meshdirs`` via ``preproc``.
+        meshdirs: Directories containing numeric-ID ``.obj`` meshes. Their
+            meshes are merged into the unified ``neurons`` mapping.
         wrap_as_meshneuron: If ``True`` when loading from disk, wrap loaded
             mesh data into ``navis.MeshNeuron`` instances.
         same_type: Whether comparisons between cohorts are within-type /
@@ -2775,8 +2773,7 @@ class NeuronComp(NeuronProcessing):
         neurons: Mapping[int, navis.MeshNeuron] | None = None,
         *,
         load_dir: bool = False,
-        meshdir: Path | None = None,
-        meshdir_b: Path | None = None,
+        meshdirs: list[Path] | None = None,
         wrap_as_meshneuron: bool = True,
         same_type: bool = False,
         run_conf: RunConfig | None = None,
@@ -2790,9 +2787,10 @@ class NeuronComp(NeuronProcessing):
         raw_verts_override: dict[int, np.ndarray] = {}
 
         if load_dir:
+            if meshdirs is None:
+                raise ValueError("meshdirs is required when load_dir=True")
             loaded_neurons, loaded_verts = self._load_from_directories(
-                meshdir=meshdir,
-                meshdir_b=meshdir_b,
+                meshdirs=meshdirs,
                 wrap_as_meshneuron=wrap_as_meshneuron,
             )
             merged_neurons.update(loaded_neurons)
@@ -2812,7 +2810,7 @@ class NeuronComp(NeuronProcessing):
 
         if not merged_neurons:
             raise ValueError(
-                "No neurons provided: pass `neurons` or set `load_dir=True` with `meshdir`."
+                "No neurons provided: pass `neurons` or set `load_dir=True` with `meshdirs`."
             )
 
         self.neurons: dict[int, navis.MeshNeuron] = merged_neurons
@@ -2849,8 +2847,7 @@ class NeuronComp(NeuronProcessing):
     @classmethod
     def from_obj_dir(
         cls,
-        meshdir: Path,
-        meshdir_b: Path | None = None,
+        meshdirs: list[Path],
         *,
         same_type: bool = False,
         run_conf: RunConfig | None = None,
@@ -2858,16 +2855,14 @@ class NeuronComp(NeuronProcessing):
         units: str | None = None,
     ) -> "NeuronComp":
         """Load ``.obj`` files from disk, wrap them in ``navis.MeshNeuron``, and build ``NeuronComp``."""
-        if meshdir is None:
-            raise ValueError("meshdir must be provided")
-
-        dirs = [Path(meshdir)]
-        if meshdir_b is not None:
-            dirs.append(Path(meshdir_b))
+        if not isinstance(meshdirs, list):
+            raise TypeError("meshdirs must be a list of directory paths")
+        if not meshdirs:
+            raise ValueError("meshdirs must contain at least one directory")
 
         wrapped: dict[int, navis.MeshNeuron] = {}
-        for directory in dirs:
-            meshpaths = preproc.get_all_mesh_paths(directory)
+        for directory in meshdirs:
+            meshpaths = preproc.get_all_mesh_paths(Path(directory))
             verts_by_id = preproc.preload_meshes(meshpaths)
             for bid, verts in verts_by_id.items():
                 key = int(bid)
@@ -2886,20 +2881,27 @@ class NeuronComp(NeuronProcessing):
 
     def _load_from_directories(
         self,
-        meshdir: Path | None,
-        meshdir_b: Path | None,
+        meshdirs: list[Path],
         *,
         wrap_as_meshneuron: bool,
     ) -> tuple[dict[int, navis.MeshNeuron], dict[int, np.ndarray]]:
-        if meshdir is None:
-            raise ValueError("meshdir is required when load_dir=True")
+        if not isinstance(meshdirs, list):
+            raise TypeError("meshdirs must be a list of directory paths")
+        if not meshdirs:
+            raise ValueError(
+                "meshdirs must contain at least one directory when load_dir=True"
+            )
 
-        directories: list[Path] = [Path(meshdir)]
-        if meshdir_b is not None:
-            res_a = Path(meshdir).expanduser().resolve()
-            res_b = Path(meshdir_b).expanduser().resolve()
-            if not (self.same_type and res_a == res_b):
-                directories.append(Path(meshdir_b))
+        directories = [Path(directory) for directory in meshdirs]
+        if self.same_type:
+            unique_directories: list[Path] = []
+            seen_directories: set[Path] = set()
+            for directory in directories:
+                resolved_directory = directory.expanduser().resolve()
+                if resolved_directory not in seen_directories:
+                    unique_directories.append(directory)
+                    seen_directories.add(resolved_directory)
+            directories = unique_directories
 
         neurons_out: dict[int, navis.MeshNeuron] = {}
         verts_out: dict[int, np.ndarray] = {}
