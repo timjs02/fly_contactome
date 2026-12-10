@@ -991,7 +991,7 @@ async def fetch_via_sftp(
     # Return the paths only after all requested files have downloaded.
     return downloads
 
-def fetch_mesh_via_neuprint(
+def fetch_meshes_via_neuprint(
     c: Client,
     nl: list[int],
     lod: int = 0,
@@ -1026,8 +1026,15 @@ def get_mesh_dict(c: Client, body_ids: list[int], lod=0):
         body_ids (list[int]): list of body ids to fetch
         lod: level of detail, keep default = 0 if goal is highest detail, higher lod -> less detail
     """
-    ns = fetch_mesh_via_neuprint(c, body_ids, lod=lod)
+    
+    """Fetch meshes for the requested IDs, preserving their input order."""
+    if not body_ids:
+        raise ValueError("body_ids must contain at least one ID")
+    ns = fetch_meshes_via_neuprint(c, body_ids, lod=lod)
     mesh_dict = {int(n.id): navis.core.MeshNeuron(n) for n in ns.neurons}
+    missing_ids = sorted(set(body_ids) - mesh_dict.keys())
+    if missing_ids:
+        raise ValueError(f"neuPrint returned no mesh for body IDs {missing_ids}")
     return mesh_dict
 
 ###
