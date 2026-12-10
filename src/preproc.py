@@ -317,7 +317,30 @@ def get_neuprint_client(tok_path: str, ds: str = "male-cns:v1.0") -> Client:
     if not token:
         raise ValueError(f"Neuprint token file is empty or whitespace: {token_file}")
     return Client("https://neuprint.janelia.org", dataset=ds, token=token)
-    
+
+
+def fetch_body_ids_by_type(client: Client, neuron_type: str) -> list[int]:
+    """Fetch sorted, distinct neuron body IDs for an exact neuron type."""
+    if not isinstance(neuron_type, str) or not neuron_type.strip():
+        raise ValueError("neuron_type must be a non-empty string")
+
+    escaped_type = neuron_type.replace("\\", "\\\\").replace("'", "\\'")
+    query = f"""
+    MATCH (n:Neuron)
+    WHERE n.type = '{escaped_type}'
+    RETURN DISTINCT n.bodyId AS bodyId
+    ORDER BY bodyId
+    """
+    result = client.fetch_custom(query)
+    if "bodyId" not in result.columns:
+        raise ValueError("neuPrint neuron-type query did not return a bodyId column")
+
+    body_ids = sorted({int(body_id) for body_id in result["bodyId"].dropna()})
+    if not body_ids:
+        raise ValueError(f"No body IDs found for neuron type {neuron_type!r}")
+    return body_ids
+
+
 # The dataset loader is intentionally flexible: it accepts tabular data in the
 # common neuroscience formats and then normalizes the ID and quality-control
 # columns that downstream contact analyses expect.
