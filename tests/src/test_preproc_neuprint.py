@@ -1,0 +1,46 @@
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+SOURCE_DIR = Path(__file__).resolve().parents[2] / "src"
+if str(SOURCE_DIR) not in sys.path:
+    sys.path.insert(0, str(SOURCE_DIR))
+
+import preproc
+
+
+class _FakeClient:
+    def __init__(self, result: pd.DataFrame) -> None:
+        self.result = result
+        self.query: str | None = None
+
+    def fetch_custom(self, query: str) -> pd.DataFrame:
+        self.query = query
+        return self.result
+
+
+def test_fetch_body_ids_by_type_returns_sorted_distinct_ids_and_escapes_type():
+    client = _FakeClient(pd.DataFrame({"bodyId": [12, 5, 12, None]}))
+
+    body_ids = preproc.fetch_body_ids_by_type(client, "O'Brien")
+
+    assert body_ids == [5, 12]
+    assert client.query is not None
+    assert "WHERE n.type = 'O\\'Brien'" in client.query
+
+
+@pytest.mark.parametrize("neuron_type", ["", "  ", None])
+def test_fetch_body_ids_by_type_rejects_empty_or_non_string_type(neuron_type):
+    client = _FakeClient(pd.DataFrame({"bodyId": [1]}))
+
+    with pytest.raises(ValueError, match="non-empty string"):
+        preproc.fetch_body_ids_by_type(client, neuron_type)
+
+
+def test_fetch_body_ids_by_type_raises_when_query_returns_no_ids():
+    client = _FakeClient(pd.DataFrame({"bodyId": [None]}))
+
+    with pytest.raises(ValueError, match="No body IDs found"):
+        preproc.fetch_body_ids_by_type(client, "L3")
