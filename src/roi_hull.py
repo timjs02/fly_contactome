@@ -10,6 +10,7 @@ import open3d as o3d
 import trimesh
 
 DEFAULT_ALPHA_FRACTIONS = (0.025, 0.04, 0.06, 0.09, 0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1.0, 1.4)
+MINIMUM_SURFACE_COVERAGE = 0.9995
 
 
 @dataclass(frozen=True)
@@ -70,7 +71,7 @@ def fit_open3d_concave_hull(
     alpha_fractions: Sequence[float] = DEFAULT_ALPHA_FRACTIONS,
     random_seed: int = 0,
 ) -> ConcaveHullFit:
-    """Fit the tightest tested valid Open3D alpha shape that covers the source.
+    """Fit the tightest tested valid Open3D alpha shape covering at least 99.95%.
 
     Alpha values are fractions of the source bounding-box diagonal. Candidates
     are tried from tight to loose; Open3D alpha shapes become more convex as
@@ -114,6 +115,7 @@ def fit_open3d_concave_hull(
     if not np.isfinite(scale) or scale <= 0:
         raise ValueError("ROI mesh must span a finite, non-zero 3D extent")
     center = bounds.mean(axis=0)
+    # Allow for small numerical offsets when testing candidate surface coverage.
     coverage_tolerance = max(scale * 1e-3, 1e-9)
 
     rng = np.random.default_rng(random_seed)
@@ -138,6 +140,7 @@ def fit_open3d_concave_hull(
 
     # Normalize coordinates to keep Qhull stable for meshes with large offsets.
     normalized_points = (points - center) / scale
+    # Validate coverage on vertices, face centers, and independently sampled surface points.
     coverage_points = np.unique(
         np.vstack((vertices, mesh.triangles_center, surface_samples)),
         axis=0,
@@ -178,8 +181,14 @@ def fit_open3d_concave_hull(
         coverage = float("nan")
         if volume_valid:
             distances = trimesh.proximity.signed_distance(candidate, coverage_points)
+            # A point counts as covered if it is inside or no farther than the tolerance outside.
             coverage = float(np.mean(distances >= -coverage_tolerance))
-        accepted = volume_valid and component_count == 1 and coverage == 1.0
+        # Permit up to 0.05% of validation points to fall outside the candidate.
+        accepted = (
+            volume_valid
+            and component_count == 1
+            and coverage >= MINIMUM_SURFACE_COVERAGE
+        )
         info = ConcaveHullCandidate(
             alpha_native_units=alpha,
             component_count=component_count,
