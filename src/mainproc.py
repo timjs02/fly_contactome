@@ -46,7 +46,7 @@ _ParallelResult = TypeVar("_ParallelResult")
 _PROJECTION_CHUNK_SIZE = 8192
 _SURFACE_SAMPLE_CHUNK_SIZE = 4096
 _NEURON_MESH_FETCH_BATCH_SIZE = 10
-_ROI_SELECTION_DISPLAY_LIMIT = 50
+_ROI_SELECTION_DISPLAY_LIMIT = 150
 # Canonical AMISE bandwidth conversion factors relative to a standard Gaussian kernel:
 # scale = (R(K) / mu_2(K)^2)^(1/5) / (4 * pi)^(-1/10)
 _KERNEL_CANONICAL_SCALES: dict[str, float] = {
@@ -2520,8 +2520,9 @@ class NeuronProcessing:
         """Validate an explicit ROI or prompt from all dataset ROI names.
 
         The interactive prompt accepts an exact name or a case-insensitive
-        substring. Ambiguous searches show a numbered shortlist. No ROI prefix
-        or layer-name filtering is applied.
+        substring. Ambiguous searches show a numbered shortlist, and subsequent
+        substring searches narrow that shortlist. No ROI prefix or layer-name
+        filtering is applied.
         """
         roi_names = self.get_available_rois(client)
         if not roi_names:
@@ -2562,18 +2563,32 @@ class NeuronProcessing:
                     "refine the search to see other matches."
                 )
             selection = input_fn(
-                "Select a listed number or exact ROI name: "
+                "Select a listed number or exact ROI name, or enter a substring "
+                "to refine these matches: "
             ).strip()
             if selection in matches:
                 return selection
             try:
                 index = int(selection)
             except ValueError:
-                print("Enter a listed number or exact ROI name.")
+                refined_matches = [
+                    name
+                    for name in matches
+                    if selection.casefold() in name.casefold()
+                ]
+                if len(refined_matches) == 1:
+                    return refined_matches[0]
+                if refined_matches:
+                    roi_names = refined_matches
+                    print(f"Search narrowed to {len(roi_names)} ROIs.")
+                else:
+                    roi_names = matches
+                    print(f"No matching ROI names contain {selection!r}.")
                 continue
             if 1 <= index <= len(displayed_matches):
                 return displayed_matches[index - 1]
             print(f"Enter a number from 1 to {len(displayed_matches)}.")
+            roi_names = matches
 
     def build_roi_hull(
         self,
