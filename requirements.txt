@@ -116,6 +116,7 @@ neuprint-python==0.6.3
 notebook==7.6.5
 notebook_shim==0.2.4
 numpy==2.5.3
+open3d==0.20.0
 opentelemetry-api==1.45.2
 orjson==3.13.0
 osteoid==0.7.4
