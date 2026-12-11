@@ -50,6 +50,37 @@ def test_open3d_alpha_shape_wraps_open_concave_surface() -> None:
     np.testing.assert_array_equal(source_mesh.vertices, source_vertices)
 
 
+@pytest.mark.parametrize(
+    ("extra_uncovered_points", "expected_accepted"),
+    ((0, True), (1, False)),
+)
+def test_hull_acceptance_uses_99_95_percent_coverage_threshold(
+    monkeypatch: pytest.MonkeyPatch,
+    extra_uncovered_points: int,
+    expected_accepted: bool,
+) -> None:
+    def signed_distance(
+        _candidate: trimesh.Trimesh,
+        points: np.ndarray,
+    ) -> np.ndarray:
+        max_uncovered = int(np.floor(0.0005 * len(points)))
+        distances = np.zeros(len(points))
+        distances[: max_uncovered + extra_uncovered_points] = -1.0
+        return distances
+
+    monkeypatch.setattr(trimesh.proximity, "signed_distance", signed_distance)
+    fit = fit_open3d_concave_hull(
+        _torus_mesh(),
+        n_surface_samples=2_000,
+        max_input_points=2_500,
+    )
+
+    assert fit.accepted is expected_accepted
+    assert (
+        fit.selected.sampled_surface_coverage >= 0.9995
+    ) is expected_accepted
+
+
 def test_open3d_alpha_shape_rejects_non_increasing_alpha_schedule() -> None:
     with pytest.raises(ValueError, match="strictly increasing"):
         fit_open3d_concave_hull(

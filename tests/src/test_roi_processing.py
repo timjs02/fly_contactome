@@ -25,7 +25,7 @@ def _make_fit(accepted: bool = True) -> ConcaveHullFit:
         watertight=True,
         winding_consistent=True,
         volume_valid=True,
-        sampled_surface_coverage=1.0 if accepted else 0.99,
+        sampled_surface_coverage=1.0 if accepted else 0.9994,
         volume_native_units3=float(mesh.volume),
         accepted=accepted,
     )
@@ -86,6 +86,28 @@ def test_select_roi_supports_all_names_and_numbered_prompt() -> None:
         processing.select_roi(input_fn=lambda _: next(responses))
         == "ME_R_layer_10"
     )
+
+
+def test_select_roi_refinement_narrows_the_next_search() -> None:
+    processing = NeuronProcessing(
+        client=SimpleNamespace(
+            all_rois=[
+                "ME_L_layer_10",
+                "ME_R_layer_10",
+                "ME_R_layer_11",
+                "ME_L_11_neuropil",
+            ]
+        )
+    )
+    responses = iter(("layer", "ME_R", "11"))
+    prompts: list[str] = []
+
+    def input_fn(prompt: str) -> str:
+        prompts.append(prompt)
+        return next(responses)
+
+    assert processing.select_roi(input_fn=input_fn) == "ME_R_layer_11"
+    assert "(2 ROIs available)" in prompts[-1]
 
 
 def test_build_roi_hull_fetches_selected_roi_and_calls_open3d(monkeypatch) -> None:
