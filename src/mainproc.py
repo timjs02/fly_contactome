@@ -8,7 +8,7 @@ from numbers import Integral, Real
 from os import cpu_count
 from pathlib import Path
 from time import perf_counter
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 import matplotlib.pyplot as plt
 import navis
@@ -28,10 +28,16 @@ from scipy.spatial import KDTree
 from sklearn.cluster import DBSCAN
 from sklearn.neighbors import KernelDensity
 from trimesh.collision import CollisionManager
+from trimesh.interfaces import blender as trimesh_blender
 
 import postproc
 import preproc
 from preproc import RunConfig
+from roi_hull import (
+    DEFAULT_ALPHA_FRACTIONS,
+    ConcaveHullFit,
+    fit_open3d_concave_hull,
+)
 
 logging.basicConfig(level=logging.INFO)
 
@@ -40,6 +46,7 @@ _ParallelResult = TypeVar("_ParallelResult")
 _PROJECTION_CHUNK_SIZE = 8192
 _SURFACE_SAMPLE_CHUNK_SIZE = 4096
 _NEURON_MESH_FETCH_BATCH_SIZE = 10
+_ROI_SELECTION_DISPLAY_LIMIT = 50
 # Canonical AMISE bandwidth conversion factors relative to a standard Gaussian kernel:
 # scale = (R(K) / mu_2(K)^2)^(1/5) / (4 * pi)^(-1/10)
 _KERNEL_CANONICAL_SCALES: dict[str, float] = {
@@ -102,6 +109,17 @@ class AliasingResult:
     neighbor_scores: pd.DataFrame
     all_pairs_matrix: pd.DataFrame
     per_column_summary: pd.DataFrame
+
+
+@dataclass(frozen=True)
+class ROIHullResult:
+    """Source ROI and its validated Open3D concave-hull fit."""
+
+    roi_name: str
+    source_volume: Any
+    source_mesh: trimesh.Trimesh
+    units: str | None
+    fit: ConcaveHullFit
 
 
 def get_native_units(real_units: float) -> float:
@@ -2445,16 +2463,287 @@ class BushesamongTrees:
 
 
 class NeuronProcessing:
-    """Handle unit conversion and neuron annotation lookups (online and local).
+    """Handle neuron annotations, ROI selection, and ROI geometry processing.
+
+    Build an ROI hull once with :meth:`build_roi_hull`, then pass its result to
+    :meth:`clip_neuron_to_roi` for vertex subsetting or
+    :meth:`intersect_neuron_with_roi` for a closed-solid Boolean intersection.
+
+    Example:
+        roi_result = processing.build_roi_hull("ME_R_layer_03")
+        subset = processing.clip_neuron_to_roi(neuron, roi_result)
+        solid_intersection = processing.intersect_neuron_with_roi(
+            neuron, roi_result
+        )
+
     Args:
         base_res: Nanometers represented by one native coordinate unit.
+        client: Optional neuPrint client retained for ROI selection and fitting.
     """
 
-    def __init__(self, base_res: float = 8.0) -> None:
+    def __init__(
+        self,
+        base_res: float = 8.0,
+        client: Client | None = None,
+    ) -> None:
         # Each mesh vertex position is stored in native dataset units, while the
         # scientific thresholds and area metrics are reported in nanometres. This
         # conversion factor keeps the comparison logic consistent across both.
         self.base_res = base_res
+        self.client = client
+
+    def _resolve_neuprint_client(self, client: Client | None) -> Client:
+        resolved_client = client if client is not None else self.client
+        if resolved_client is None:
+            raise ValueError(
+                "An initialized neuPrint client is required for ROI operations"
+            )
+        return resolved_client
+
+    def get_available_rois(self, client: Client | None = None) -> list[str]:
+        """Return every ROI name exposed by the selected neuPrint dataset."""
+        resolved_client = self._resolve_neuprint_client(client)
+        roi_names = getattr(resolved_client, "all_rois", None)
+        if not isinstance(roi_names, (list, tuple, set)):
+            raise TypeError("neuPrint client must expose its dataset ROI names")
+        if any(not isinstance(name, str) or not name.strip() for name in roi_names):
+            raise TypeError("neuPrint ROI names must be non-empty strings")
+        return sorted(set(roi_names))
+
+    def select_roi(
+        self,
+        roi_name: str | None = None,
+        *,
+        client: Client | None = None,
+        input_fn: Callable[[str], str] = input,
+    ) -> str:
+        """Validate an explicit ROI or prompt from all dataset ROI names.
+
+        The interactive prompt accepts an exact name or a case-insensitive
+        substring. Ambiguous searches show a numbered shortlist. No ROI prefix
+        or layer-name filtering is applied.
+        """
+        roi_names = self.get_available_rois(client)
+        if not roi_names:
+            raise ValueError("The selected neuPrint dataset exposes no ROI names")
+        if roi_name is not None:
+            if not isinstance(roi_name, str) or not roi_name.strip():
+                raise ValueError("roi_name must be a non-empty string or None")
+            selected_roi = roi_name.strip()
+            if selected_roi not in roi_names:
+                raise ValueError(
+                    f"ROI {selected_roi!r} is not available in the selected dataset"
+                )
+            return selected_roi
+
+        while True:
+            query = input_fn(
+                f"Enter an exact ROI name or a search substring "
+                f"({len(roi_names)} ROIs available): "
+            ).strip()
+            if query in roi_names:
+                return query
+            matches = [
+                name for name in roi_names if query.casefold() in name.casefold()
+            ]
+            if not matches:
+                print(f"No ROI names match {query!r}.")
+                continue
+            if len(matches) == 1:
+                return matches[0]
+
+            displayed_matches = matches[:_ROI_SELECTION_DISPLAY_LIMIT]
+            print(f"{len(matches)} matching ROIs:")
+            for index, name in enumerate(displayed_matches, start=1):
+                print(f"{index}. {name}")
+            if len(matches) > len(displayed_matches):
+                print(
+                    f"Showing the first {len(displayed_matches)}; "
+                    "refine the search to see other matches."
+                )
+            selection = input_fn(
+                "Select a listed number or exact ROI name: "
+            ).strip()
+            if selection in matches:
+                return selection
+            try:
+                index = int(selection)
+            except ValueError:
+                print("Enter a listed number or exact ROI name.")
+                continue
+            if 1 <= index <= len(displayed_matches):
+                return displayed_matches[index - 1]
+            print(f"Enter a number from 1 to {len(displayed_matches)}.")
+
+    def build_roi_hull(
+        self,
+        roi_name: str | None = None,
+        *,
+        client: Client | None = None,
+        input_fn: Callable[[str], str] = input,
+        n_surface_samples: int = 25_000,
+        max_input_points: int = 35_000,
+        alpha_fractions: Sequence[float] = DEFAULT_ALPHA_FRACTIONS,
+        random_seed: int = 0,
+    ) -> ROIHullResult:
+        """Select any dataset ROI and fit its Open3D alpha-shape envelope.
+
+        Pass an ROI name to select it directly, or leave ``roi_name`` unset to
+        search all names interactively. Reuse the result for vertex subsetting
+        or Boolean intersection.
+        """
+        resolved_client = self._resolve_neuprint_client(client)
+        selected_roi = self.select_roi(
+            roi_name,
+            client=resolved_client,
+            input_fn=input_fn,
+        )
+        source_volume = neu.fetch_roi(selected_roi, client=resolved_client)
+        source_mesh = trimesh.Trimesh(
+            vertices=np.asarray(source_volume.vertices, dtype=np.float64),
+            faces=np.asarray(source_volume.faces, dtype=np.int64),
+            process=False,
+        )
+        fit = fit_open3d_concave_hull(
+            source_mesh,
+            n_surface_samples=n_surface_samples,
+            max_input_points=max_input_points,
+            alpha_fractions=alpha_fractions,
+            random_seed=random_seed,
+        )
+        source_units = getattr(source_volume, "units", None)
+        return ROIHullResult(
+            roi_name=selected_roi,
+            source_volume=source_volume,
+            source_mesh=source_mesh,
+            units=str(source_units) if source_units is not None else None,
+            fit=fit,
+        )
+
+    @staticmethod
+    def _validated_roi_hull(roi_result: ROIHullResult) -> trimesh.Trimesh:
+        if not isinstance(roi_result, ROIHullResult):
+            raise TypeError("roi_result must be an ROIHullResult from build_roi_hull")
+        if not roi_result.fit.accepted:
+            raise ValueError(
+                f"ROI hull for {roi_result.roi_name!r} failed validation; "
+                "clipping is disabled"
+            )
+        if not roi_result.fit.mesh.is_volume:
+            raise ValueError(
+                f"ROI hull for {roi_result.roi_name!r} is not a valid closed volume"
+            )
+        return roi_result.fit.mesh
+
+    def clip_neuron_to_roi(
+        self,
+        neuron: MeshNeuron,
+        roi_result: ROIHullResult,
+    ) -> MeshNeuron:
+        """Subset a neuron to vertices/faces inside an accepted ROI hull."""
+        roi_mesh = self._validated_roi_hull(roi_result)
+        if not isinstance(neuron, MeshNeuron):
+            raise TypeError("neuron must be a navis MeshNeuron")
+        roi_volume = navis.Volume(
+            vertices=np.asarray(roi_mesh.vertices, dtype=np.float64),
+            faces=np.asarray(roi_mesh.faces, dtype=np.int64),
+            name=roi_result.roi_name,
+            units=roi_result.units,
+        )
+        clipped = navis.in_volume(
+            neuron,
+            roi_volume,
+            mode="IN",
+            backend="ncollpyde",
+            validate=False,
+            inplace=False,
+        )
+        if clipped is None:
+            raise RuntimeError(
+                f"navis.in_volume returned no mesh for ROI {roi_result.roi_name!r}"
+            )
+        if not isinstance(clipped, MeshNeuron):
+            raise TypeError(
+                "navis.in_volume returned an unexpected result type "
+                f"{type(clipped).__name__}"
+            )
+        return clipped
+
+    @staticmethod
+    def _select_boolean_engine(
+        engine: Literal["blender", "manifold"] | None,
+    ) -> Literal["blender", "manifold"]:
+        available_engines = set(trimesh.boolean.engines_available)
+        if engine is not None:
+            if engine not in available_engines:
+                raise ValueError(
+                    f"Boolean engine {engine!r} is unavailable; "
+                    f"available engines: {sorted(available_engines)}"
+                )
+            return engine
+        if "manifold" in available_engines:
+            return "manifold"
+        if (
+            "blender" in available_engines
+            and trimesh_blender.exists
+        ):
+            return "blender"
+        raise RuntimeError("No supported trimesh Boolean engine is available")
+
+    def intersect_neuron_with_roi(
+        self,
+        neuron: MeshNeuron,
+        roi_result: ROIHullResult,
+        *,
+        engine: Literal["blender", "manifold"] | None = None,
+    ) -> MeshNeuron:
+        """Return the Boolean solid intersection of a neuron and accepted ROI hull.
+
+        Both meshes must be valid closed volumes. An empty intersection is
+        returned as an empty ``MeshNeuron`` rather than treated as a failure.
+        """
+        roi_mesh = self._validated_roi_hull(roi_result)
+        if not isinstance(neuron, MeshNeuron):
+            raise TypeError("neuron must be a navis MeshNeuron")
+        neuron_mesh = trimesh.Trimesh(
+            vertices=np.asarray(neuron.vertices, dtype=np.float64),
+            faces=np.asarray(neuron.faces, dtype=np.int64),
+            process=False,
+        )
+        if not neuron_mesh.is_volume:
+            raise ValueError("Boolean intersection requires a watertight neuron solid")
+
+        selected_engine = self._select_boolean_engine(engine)
+        result = trimesh.boolean.intersection(
+            [neuron_mesh, roi_mesh],
+            engine=selected_engine,
+            check_volume=True,
+        )
+        empty_result = trimesh.Trimesh(
+            vertices=np.empty((0, 3), dtype=np.float64),
+            faces=np.empty((0, 3), dtype=np.int64),
+            process=False,
+        )
+        if isinstance(result, trimesh.Scene):
+            geometries = list(result.geometry.values())
+            result = trimesh.util.concatenate(geometries) if geometries else empty_result
+        elif result is None:
+            result = empty_result
+        if not isinstance(result, trimesh.Trimesh):
+            raise TypeError(
+                "trimesh.boolean.intersection returned an unexpected result type "
+                f"{type(result).__name__}"
+            )
+        return MeshNeuron(
+            (
+                np.asarray(result.vertices, dtype=np.float64),
+                np.asarray(result.faces, dtype=np.int32),
+            ),
+            id=neuron.id,
+            name=f"{neuron.name or 'neuron'}_in_{roi_result.roi_name}",
+            units=str(neuron.units),
+            process=False,
+        )
 
     def get_neuprint_annotations(
         self, client: Client, criteria: str
