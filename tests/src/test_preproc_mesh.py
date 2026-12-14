@@ -111,36 +111,55 @@ def test_navis_fix_mesh_dict_handles_zero_volume_closed_components():
     assert np.isfinite(fixed.trimesh.area)
 
 
-def test_navis_fix_mesh_dict_aggregates_runtime_warnings_and_exceptions(
+def test_navis_fix_mesh_dict_does_not_suppress_runtime_warnings(
     monkeypatch: pytest.MonkeyPatch,
 ):
-    warning_mesh = _disconnected_mesh_neuron()
-    error_mesh = _disconnected_mesh_neuron()
+    mesh = _disconnected_mesh_neuron()
+
+    def fake_fix_mesh_neuron(
+        mesh: navis.MeshNeuron,
+        fill_holes: bool = False,
+        remove_fragments: int | None = 5,
+    ) -> navis.MeshNeuron:
+        warnings.warn("zero-volume geometry", RuntimeWarning)
+        return mesh
+
+    monkeypatch.setattr(preproc, "fix_mesh_neuron", fake_fix_mesh_neuron)
+
+    with pytest.warns(RuntimeWarning, match="zero-volume geometry"):
+        fixed = navis_fix_mesh_dict(
+            {101: mesh},
+            {"fill_holes": False, "remove_fragments": False, "inplace": True},
+        )
+
+    assert fixed[101] is mesh
+
+
+def test_navis_fix_mesh_dict_raises_for_failed_body_and_preserves_cause(
+    monkeypatch: pytest.MonkeyPatch,
+):
     successful_mesh = _disconnected_mesh_neuron()
+    error_mesh = _disconnected_mesh_neuron()
+    later_mesh = _disconnected_mesh_neuron()
     processed: list[navis.MeshNeuron] = []
 
     def fake_fix_mesh_neuron(
         mesh: navis.MeshNeuron,
         fill_holes: bool = False,
+        remove_fragments: int | None = 5,
     ) -> navis.MeshNeuron:
         processed.append(mesh)
-        if mesh is warning_mesh:
-            warnings.warn("zero-volume geometry", RuntimeWarning)
-        elif mesh is error_mesh:
+        if mesh is error_mesh:
             raise ValueError("invalid mesh")
         return mesh
 
     monkeypatch.setattr(preproc, "fix_mesh_neuron", fake_fix_mesh_neuron)
 
-    with pytest.raises(RuntimeError) as exc_info:
+    with pytest.raises(RuntimeError, match="body ID 202") as exc_info:
         navis_fix_mesh_dict(
-            {101: warning_mesh, 202: error_mesh, 303: successful_mesh},
+            {101: successful_mesh, 202: error_mesh, 303: later_mesh},
             {"fill_holes": False, "remove_fragments": False, "inplace": True},
         )
 
-    message = str(exc_info.value)
-    assert "body ID 101" in message
-    assert "RuntimeWarning: zero-volume geometry" in message
-    assert "body ID 202" in message
-    assert "ValueError: invalid mesh" in message
-    assert processed == [warning_mesh, error_mesh, successful_mesh]
+    assert isinstance(exc_info.value.__cause__, ValueError)
+    assert processed == [successful_mesh, error_mesh]
