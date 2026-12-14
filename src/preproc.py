@@ -1084,7 +1084,15 @@ def fix_mesh_neuron(mesh: navis.core.MeshNeuron, fill_holes: bool = False) -> na
     mesh._clear_temp_attr()
     return mesh
 
-def navis_fix_mesh_dict(mesh_dict: dict[int, navis.core.MeshNeuron], flags: dict) -> dict[int, navis.core.MeshNeuron | Trimesh]:
+def navis_fix_mesh_dict(
+    mesh_dict: dict[int, navis.core.MeshNeuron],
+    flags: dict | None,
+    *,
+    return_originals: bool = False,
+) -> (
+    dict[int, navis.core.MeshNeuron]
+    | tuple[dict[int, navis.core.MeshNeuron], dict[int, navis.core.MeshNeuron]]
+):
     """Fix meshes in a dictionary of MeshNeurons.
     What fix_mesh does:
     1. Remove infinite values
@@ -1110,15 +1118,24 @@ def navis_fix_mesh_dict(mesh_dict: dict[int, navis.core.MeshNeuron], flags: dict
             inplace :           bool
                                 If True, will perform fixes on the input mesh. If False,
                                 will make a copy and leave the original untouched.
+        return_originals: If True, return ``(original_meshes, fixed_meshes)``.
+            The originals are snapshots taken before any in-place fixing.
 
     Returns:
-        dict[int, navis.MeshNeuron | Trimesh]: A dictionary with the same keys and fixed MeshNeurons as values.
+        By default, a dictionary of fixed MeshNeurons. If ``return_originals``
+        is True, a tuple containing pre-fix snapshots and the fixed meshes.
     """
-    
+
     if flags is None:
+        if return_originals:
+            return (
+                {bid: mesh.copy() for bid, mesh in mesh_dict.items()},
+                mesh_dict,
+            )
         return mesh_dict
 
-    fixed_meshes: dict[int, navis.core.MeshNeuron | Trimesh] = {}
+    fixed_meshes: dict[int, navis.core.MeshNeuron] = {}
+    original_meshes: dict[int, navis.core.MeshNeuron] = {}
     failures: dict[int, str] = {}
     remove_fragments = flags.get("remove_fragments", False)
     fill_holes = bool(flags.get("fill_holes", False))
@@ -1132,6 +1149,8 @@ def navis_fix_mesh_dict(mesh_dict: dict[int, navis.core.MeshNeuron], flags: dict
         with warnings.catch_warnings(record=True) as caught_warnings:
             warnings.simplefilter("always", RuntimeWarning)
             try:
+                if return_originals:
+                    original_meshes[bid] = mesh.copy()
                 working_mesh = mesh if inplace else mesh.copy()
                 if remove_fragments:
                     remove_small_mesh_fragments(
@@ -1164,4 +1183,6 @@ def navis_fix_mesh_dict(mesh_dict: dict[int, navis.core.MeshNeuron], flags: dict
             f"Mesh fixing failed for {len(failures)} body ID(s): {failure_details}"
         )
 
+    if return_originals:
+        return original_meshes, fixed_meshes
     return fixed_meshes
