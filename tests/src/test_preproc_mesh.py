@@ -62,6 +62,21 @@ def test_navis_fix_mesh_dict_inplace_updates_fragment_removed_mesh():
     assert len(mesh.vertices) == 4
 
 
+def test_navis_fix_mesh_dict_can_return_original_snapshot_for_inplace_fixes():
+    mesh = _disconnected_mesh_neuron()
+
+    originals, fixed = navis_fix_mesh_dict(
+        {123: mesh},
+        {"fill_holes": False, "remove_fragments": 3, "inplace": True},
+        return_originals=True,
+    )
+
+    assert originals[123] is not mesh
+    assert len(originals[123].vertices) == 7
+    assert fixed[123] is mesh
+    assert len(fixed[123].vertices) == 4
+
+
 def test_navis_fix_mesh_dict_aggregates_runtime_warnings_and_exceptions(
     monkeypatch: pytest.MonkeyPatch,
 ):
