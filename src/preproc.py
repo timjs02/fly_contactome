@@ -4,7 +4,6 @@ import json
 import json
 import logging
 import os
-import warnings
 from collections.abc import Mapping, Sequence
 from numbers import Integral, Real
 from pathlib import Path
@@ -1056,32 +1055,31 @@ def remove_small_mesh_fragments(
     remove = np.isin(np.arange(len(trimesh_mesh.vertices)), to_drop)
     trimesh_mesh.update_vertices(~remove)
 
-def fix_mesh_neuron(mesh: navis.core.MeshNeuron, fill_holes: bool = False) -> navis.core.MeshNeuron:
+def fix_mesh_neuron(mesh: navis.core.MeshNeuron, fill_holes: bool = True, remove_fragments: None | int = 5 ) -> navis.core.MeshNeuron:
     """Apply compatible Trimesh cleanup and map it back to a MeshNeuron."""
+    if remove_fragments:
+        remove_small_mesh_fragments(
+            mesh,
+            threshold=int(remove_fragments),
+        )
+        
     trimesh_mesh = mesh.trimesh
-
+    
     if fill_holes:
-        trimesh_mesh.fill_holes()
+        print(f"Filled mesh {mesh.name} is {"not" if not trimesh_mesh.fill_holes() else ""} watertight")
 
-    trimesh_mesh.remove_infinite_values()
-    trimesh_mesh.merge_vertices()
+    # removing removing NaN and Inf values + merging duplicate vertices
+    fixed_mesh = trimesh_mesh.process(validate=False, merge_tex=False, merge_norm=False)
+    
+    ## custom validation
+    # get a mask with only unique and non-degenerate faces
+    mask = fixed_mesh.unique_faces() & fixed_mesh.nondegenerate_faces()
+    fixed_mesh.update_faces(mask)
+    fixed_mesh.fix_normals(multibody=False)
+    
+    fixed_mesh.remove_unreferenced_vertices()
 
-    if len(trimesh_mesh.faces):
-        sorted_faces = np.sort(np.asarray(trimesh_mesh.faces), axis=1)
-        _, unique_indices = np.unique(sorted_faces, axis=0, return_index=True)
-        keep_faces = np.zeros(len(trimesh_mesh.faces), dtype=bool)
-        keep_faces[np.sort(unique_indices)] = True
-        trimesh_mesh.update_faces(keep_faces)
-
-    degenerate = trimesh_mesh.nondegenerate_faces()
-    if len(degenerate) == len(trimesh_mesh.faces):
-        trimesh_mesh.update_faces(degenerate)
-
-    # Per-component inversion checks divide by volume for planar closed fragments.
-    trimesh_mesh.fix_normals(multibody=False)
-    trimesh_mesh.remove_unreferenced_vertices()
-
-    mesh.vertices, mesh.faces = trimesh_mesh.vertices, trimesh_mesh.faces
+    mesh.vertices, mesh.faces = fixed_mesh.vertices, fixed_mesh.faces
     mesh._clear_temp_attr()
     return mesh
 
@@ -1137,52 +1135,24 @@ def navis_fix_mesh_dict(
 
     fixed_meshes: dict[int, navis.core.MeshNeuron] = {}
     original_meshes: dict[int, navis.core.MeshNeuron] = {}
-    failures: dict[int, str] = {}
     remove_fragments = flags.get("remove_fragments", False)
     fill_holes = bool(flags.get("fill_holes", False))
     inplace = bool(flags.get("inplace", False))
 
     for bid, mesh in mesh_dict.items():
-        if not isinstance(mesh, navis.core.MeshNeuron) or mesh is None:
+        if not isinstance(mesh, navis.core.MeshNeuron):
             continue
-        body_failures: list[str] = []
-        fixed_mesh: navis.core.MeshNeuron | Trimesh = mesh
-        with warnings.catch_warnings(record=True) as caught_warnings:
-            warnings.simplefilter("always", RuntimeWarning)
-            try:
-                if return_originals:
-                    original_meshes[bid] = mesh.copy()
-                working_mesh = mesh if inplace else mesh.copy()
-                if remove_fragments:
-                    remove_small_mesh_fragments(
-                        working_mesh,
-                        threshold=int(remove_fragments),
-                    )
-
-                fixed_mesh = fix_mesh_neuron(
-                    working_mesh,
-                    fill_holes=fill_holes,
-                )
-            except Exception as exc:
-                body_failures.append(f"{type(exc).__name__}: {exc}")
-
-        body_failures.extend(
-            f"{warning.category.__name__}: {warning.message}"
-            for warning in caught_warnings
-            if issubclass(warning.category, RuntimeWarning)
-        )
-        if body_failures:
-            failures[bid] = "; ".join(body_failures)
-        else:
-            fixed_meshes[bid] = fixed_mesh
-
-    if failures:
-        failure_details = "; ".join(
-            f"body ID {body_id}: {details}" for body_id, details in failures.items()
-        )
-        raise RuntimeError(
-            f"Mesh fixing failed for {len(failures)} body ID(s): {failure_details}"
-        )
+        try:
+            if return_originals:
+                original_meshes[bid] = mesh.copy()
+            working_mesh = mesh if inplace else mesh.copy()
+            fixed_meshes[bid] = fix_mesh_neuron(
+                working_mesh,
+                fill_holes=fill_holes,
+                remove_fragments=remove_fragments,
+            )
+        except Exception as exc:
+            raise RuntimeError(f"Mesh fixing failed for body ID {bid}: {exc}") from exc
 
     if return_originals:
         return original_meshes, fixed_meshes
