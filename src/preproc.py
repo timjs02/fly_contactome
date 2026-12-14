@@ -1077,7 +1077,8 @@ def fix_mesh_neuron(mesh: navis.core.MeshNeuron, fill_holes: bool = False) -> na
     if len(degenerate) == len(trimesh_mesh.faces):
         trimesh_mesh.update_faces(degenerate)
 
-    trimesh_mesh.fix_normals()
+    # Per-component inversion checks divide by volume for planar closed fragments.
+    trimesh_mesh.fix_normals(multibody=False)
     trimesh_mesh.remove_unreferenced_vertices()
 
     mesh.vertices, mesh.faces = trimesh_mesh.vertices, trimesh_mesh.faces
