@@ -77,6 +77,40 @@ def test_navis_fix_mesh_dict_can_return_original_snapshot_for_inplace_fixes():
     assert len(fixed[123].vertices) == 4
 
 
+def test_navis_fix_mesh_dict_handles_zero_volume_closed_components():
+    faces = np.array([
+        [0, 2, 1],
+        [0, 1, 3],
+        [1, 2, 3],
+        [2, 0, 3],
+    ])
+    vertices = np.array([
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [10.0, 0.0, 0.0],
+        [11.0, 0.0, 0.0],
+        [10.0, 1.0, 0.0],
+        [11.0, 1.0, 0.0],
+    ])
+    mesh = navis.MeshNeuron(
+        trimesh.Trimesh(
+            vertices=vertices,
+            faces=np.vstack((faces, faces + 4)),
+            process=False,
+        )
+    )
+
+    fixed = navis_fix_mesh_dict(
+        {123: mesh},
+        {"fill_holes": False, "remove_fragments": False, "inplace": False},
+    )[123]
+
+    assert len(fixed.faces) == 8
+    assert np.isfinite(fixed.trimesh.area)
+
+
 def test_navis_fix_mesh_dict_aggregates_runtime_warnings_and_exceptions(
     monkeypatch: pytest.MonkeyPatch,
 ):
