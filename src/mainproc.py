@@ -3333,6 +3333,142 @@ class NeuronComp(NeuronProcessing):
             np.isfinite(distance_b)
         )
 
+    def _get_surface_mesh(self, body_id: int) -> ncollpyde.Volume:
+        """Return a cached surface-distance index for a body ID."""
+        key = self._check_body_id(body_id)
+        if key in self._surface_meshes:
+            return self._surface_meshes[key]
+
+        vertices = self._vertices[key]
+        faces = np.asarray(self.neurons[key].faces)
+        if faces.ndim != 2 or faces.shape[1] != 3:
+            raise ValueError(f"Mesh for body_id {key} must have triangular faces")
+        if not np.issubdtype(faces.dtype, np.integer):
+            raise ValueError(f"Faces for body_id {key} must contain integer indices")
+        if faces.size == 0:
+            raise ValueError(f"Mesh for body_id {key} has no triangular faces")
+        if faces.min() < 0 or faces.max() >= len(vertices):
+            raise ValueError(f"Faces for body_id {key} contain invalid vertex indices")
+        if vertices.ndim != 2 or vertices.shape[1] != 3:
+            raise ValueError(f"Vertices for body_id {key} must have shape (n, 3)")
+        if not np.isfinite(vertices).all():
+            raise ValueError(f"Vertices for body_id {key} must be finite")
+
+        surface_mesh = ncollpyde.Volume(vertices, faces)
+        self._surface_meshes[key] = surface_mesh
+        return surface_mesh
+
+    @staticmethod
+    def _sample_triangle_surface(
+        surface_mesh: ncollpyde.Volume,
+    ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+        """Yield seven deterministic, equally weighted samples per face in chunks."""
+        for start in range(0, len(surface_mesh.faces), _SURFACE_SAMPLE_CHUNK_SIZE):
+            face_slice = surface_mesh.faces[
+                start : start + _SURFACE_SAMPLE_CHUNK_SIZE
+            ]
+            triangles = np.asarray(surface_mesh.points[face_slice], dtype=float)
+            cross_products = np.cross(
+                triangles[:, 1] - triangles[:, 0],
+                triangles[:, 2] - triangles[:, 0],
+            )
+            areas = np.linalg.norm(cross_products, axis=1) / 2.0
+            if not np.isfinite(areas).all():
+                raise ValueError("Surface triangle areas must be finite")
+
+            positive_area = areas > 0
+            if not np.any(positive_area):
+                continue
+
+            triangles = triangles[positive_area]
+            areas = areas[positive_area]
+            v0, v1, v2 = triangles[:, 0], triangles[:, 1], triangles[:, 2]
+            samples = np.stack(
+                (
+                    v0,
+                    v1,
+                    v2,
+                    (v0 + v1) / 2.0,
+                    (v1 + v2) / 2.0,
+                    (v2 + v0) / 2.0,
+                    triangles.mean(axis=1),
+                ),
+                axis=1,
+            ).reshape(-1, 3)
+            area_weights = np.repeat(areas / 7.0, 7)
+            yield samples, area_weights
+
+    @staticmethod
+    def _sampled_surface_summary(
+        source: ncollpyde.Volume,
+        target: ncollpyde.Volume,
+        threshold_native: float,
+    ) -> tuple[float, float, float]:
+        """Return sampled minimum distance, near area, and total area in native units."""
+        minimum_distance = math.inf
+        near_area = 0.0
+        total_area = 0.0
+        for samples, area_weights in NeuronComp._sample_triangle_surface(source):
+            distances = target.distance(samples, signed=False, threads=False)
+            if not np.isfinite(distances).all():
+                raise ValueError("Surface proximity query returned non-finite distances")
+            minimum_distance = min(minimum_distance, float(distances.min()))
+            near_area += float(area_weights[distances <= threshold_native].sum())
+            total_area += float(area_weights.sum())
+
+        if total_area <= 0:
+            raise ValueError("Surface mesh must contain at least one non-degenerate face")
+        return minimum_distance, near_area, total_area
+
+    def sampled_surface_proximity_metrics(
+        self,
+        body_id_a: int,
+        body_id_b: int,
+        threshold_nm: float,
+    ) -> dict[str, float]:
+        """Estimate bidirectional surface proximity from deterministic face samples.
+
+        Point-to-triangle distances are exact for the sampled locations, while
+        the minimum distance and area coverage remain approximations between
+        those samples. This works for open triangle meshes and makes no
+        watertightness or biological-contact claim.
+        """
+        id_a = self._check_body_id(body_id_a)
+        id_b = self._check_body_id(body_id_b)
+        try:
+            threshold = float(threshold_nm)
+        except (TypeError, ValueError) as exc:
+            raise TypeError("threshold_nm must be numeric") from exc
+        if not np.isfinite(threshold) or threshold < 0:
+            raise ValueError("threshold_nm must be finite and non-negative")
+
+        mesh_a = self._get_surface_mesh(id_a)
+        mesh_b = self._get_surface_mesh(id_b)
+        threshold_native = self.get_native_units(threshold)
+        minimum_a, near_area_a_native, total_area_a_native = (
+            self._sampled_surface_summary(mesh_a, mesh_b, threshold_native)
+        )
+        minimum_b, near_area_b_native, total_area_b_native = (
+            self._sampled_surface_summary(mesh_b, mesh_a, threshold_native)
+        )
+        scale = self.base_res
+        area_scale = scale**2
+        near_area_a = near_area_a_native * area_scale
+        near_area_b = near_area_b_native * area_scale
+        total_area_a = total_area_a_native * area_scale
+        total_area_b = total_area_b_native * area_scale
+
+        return {
+            "sampled_surface_min_distance_nm": float(
+                min(minimum_a, minimum_b) * scale
+            ),
+            "sampled_surface_near_area_nm2_a": near_area_a,
+            "sampled_surface_near_area_nm2_b": near_area_b,
+            "sampled_surface_near_area_nm2_min": min(near_area_a, near_area_b),
+            "sampled_surface_near_area_fraction_a": near_area_a / total_area_a,
+            "sampled_surface_near_area_fraction_b": near_area_b / total_area_b,
+        }
+
     def get_mesh_surface_area_nm2(self, body_id: int) -> float:
         """Return the surface area of a mesh in square nanometers."""
         mesh = self.get_meshneuron(body_id)
@@ -3713,6 +3849,15 @@ class NeuronComp(NeuronProcessing):
                 resolution_nm=voxel_size_nm,
             )
             res["shared_voxel_score"] = total_contact_score
+
+        if "sampled_surface_proximity" in analysis_criteria:
+            res.update(
+                self.sampled_surface_proximity_metrics(
+                    id_a,
+                    id_b,
+                    threshold_nm,
+                )
+            )
 
         if "min_vertex_span_area" in analysis_criteria:
             area_a, area_b = self.vertex_span_surface_area(
