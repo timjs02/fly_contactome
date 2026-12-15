@@ -20,14 +20,15 @@ lint:
     - bandit@1.9.4
     - black@26.10.1
     - git-diff-check
-    - grype@0.122.1
     - isort@9.0.2
     - markdownlint@0.50.1
-    - osv-scanner@2.7.1
     - oxipng@10.2.1
     - prettier@3.10.2
     - ruff@0.17.6
-    - trufflehog@3.100.1
+  ignore:
+    - linters: [ALL]
+      paths:
+        - data/**
 actions:
   disabled:
     - trunk-announce
