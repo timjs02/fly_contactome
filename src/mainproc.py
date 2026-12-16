@@ -1,5 +1,6 @@
 import logging
 import math
+import pickle
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -2634,6 +2635,51 @@ class NeuronProcessing:
             units=str(source_units) if source_units is not None else None,
             fit=fit,
         )
+
+    def save_roi_hull(
+        self,
+        roi_result: ROIHullResult,
+        path: str | Path,
+    ) -> Path:
+        """Save a complete ``ROIHullResult`` to a local pickle file."""
+        self._validated_roi_hull(roi_result)
+        output_path = Path(path)
+        if not output_path.name:
+            raise ValueError("path must include a filename")
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with output_path.open("wb") as handle:
+                pickle.dump(roi_result, handle, protocol=pickle.HIGHEST_PROTOCOL)
+        except Exception as exc:
+            raise ValueError(
+                f"Failed to save ROI hull for {roi_result.roi_name!r} "
+                f"to {output_path}: {exc}"
+            ) from exc
+        if not output_path.is_file():
+            raise RuntimeError(
+                f"ROI hull save did not create a file at {output_path}"
+            )
+        return output_path
+
+    def load_roi_hull(self, path: str | Path) -> ROIHullResult:
+        """Load a saved ``ROIHullResult`` from a local pickle file."""
+        input_path = Path(path)
+        if not input_path.is_file():
+            raise FileNotFoundError(f"Saved ROI hull file not found: {input_path}")
+        try:
+            with input_path.open("rb") as handle:
+                roi_result = pickle.load(handle)
+        except Exception as exc:
+            raise ValueError(
+                f"Failed to load ROI hull from {input_path}: {exc}"
+            ) from exc
+        if not isinstance(roi_result, ROIHullResult):
+            raise TypeError(
+                f"Expected ROIHullResult in {input_path}, "
+                f"got {type(roi_result).__name__}"
+            )
+        self._validated_roi_hull(roi_result)
+        return roi_result
 
     @staticmethod
     def _validated_roi_hull(roi_result: ROIHullResult) -> trimesh.Trimesh:
