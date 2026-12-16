@@ -1281,25 +1281,24 @@ def navis_visualize(body_id_mesh_dict: dict[int, navis.MeshNeuron], results: dic
 #########################################
 
 def add_metadata(
-	unit: str,
-	other_meta: Mapping[str, Any] | None = None,
+	metadata: Mapping[str, Any] | None = None,
 ) -> dict[str, dict[str, Any]]:
-	"""Build a metadata dictionary containing ``unit`` and optional extra key/value pairs."""
-	cleaned_unit = str(unit).strip()
-	if not cleaned_unit:
-		raise ValueError("unit must be a non-empty string")
-
-	meta: dict[str, Any] = {"unit": cleaned_unit}
-	if other_meta is not None:
-		if not isinstance(other_meta, Mapping):
-			raise ValueError("other_meta must be a mapping or None")
-		for key, value in other_meta.items():
+	"""Build a metadata dictionary with ``units`` defaulting to ``"nm"``."""
+	meta: dict[str, Any] = {"units": "nm"}
+	if metadata is not None:
+		if not isinstance(metadata, Mapping):
+			raise ValueError("metadata must be a mapping or None")
+		for key, value in metadata.items():
 			cleaned_key = str(key).strip()
 			if not cleaned_key:
 				raise ValueError("Metadata keys must be non-empty strings")
-			if cleaned_key in meta:
-				raise ValueError(f"Duplicate metadata key: {cleaned_key!r}")
-			meta[cleaned_key] = value
+			if cleaned_key == "units":
+				cleaned_units = str(value).strip()
+				if not cleaned_units:
+					raise ValueError("units must be a non-empty string")
+				meta[cleaned_key] = cleaned_units
+			else:
+				meta[cleaned_key] = value
 
 	return {"meta": meta}
 
