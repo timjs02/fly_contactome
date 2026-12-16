@@ -12,9 +12,13 @@ SRC_DIRECTORY = PROJECT_ROOT / "src"
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-import mainproc
-from mainproc import NeuronProcessing, ROIHullResult
-from roi_hull import ConcaveHullCandidate, ConcaveHullFit
+from mainprocessing.anatomy import roi as roi_module
+from mainprocessing.anatomy.roi import (
+    ConcaveHullCandidate,
+    ConcaveHullFit,
+    NeuronProcessing,
+    ROIHullResult,
+)
 
 
 def _make_fit(accepted: bool = True) -> ConcaveHullFit:
@@ -131,8 +135,8 @@ def test_build_roi_hull_fetches_selected_roi_and_calls_open3d(monkeypatch) -> No
         fitted.update(mesh=mesh, kwargs=kwargs)
         return expected_fit
 
-    monkeypatch.setattr(mainproc.neu, "fetch_roi", fetch_roi)
-    monkeypatch.setattr(mainproc, "fit_open3d_concave_hull", fit_hull)
+    monkeypatch.setattr(roi_module.neu, "fetch_roi", fetch_roi)
+    monkeypatch.setattr(roi_module, "fit_open3d_concave_hull", fit_hull)
 
     result = processing.build_roi_hull(
         "ME_L_layer_10",
@@ -147,7 +151,7 @@ def test_build_roi_hull_fetches_selected_roi_and_calls_open3d(monkeypatch) -> No
     assert fitted["kwargs"] == {
         "n_surface_samples": 100,
         "max_input_points": 200,
-        "alpha_fractions": mainproc.DEFAULT_ALPHA_FRACTIONS,
+        "alpha_fractions": roi_module.DEFAULT_ALPHA_FRACTIONS,
         "random_seed": 0,
     }
 
@@ -186,8 +190,8 @@ def test_intersect_neuron_with_roi_uses_available_boolean_backend(monkeypatch) -
         calls.update(meshes=meshes, engine=engine, check_volume=check_volume)
         return expected_mesh
 
-    monkeypatch.setattr(mainproc.trimesh.boolean, "engines_available", {"manifold"})
-    monkeypatch.setattr(mainproc.trimesh.boolean, "intersection", intersection)
+    monkeypatch.setattr(trimesh.boolean, "engines_available", {"manifold"})
+    monkeypatch.setattr(trimesh.boolean, "intersection", intersection)
 
     result = processing.intersect_neuron_with_roi(neuron, roi_result)
 
@@ -201,8 +205,8 @@ def test_intersect_neuron_with_roi_uses_available_boolean_backend(monkeypatch) -
 
 def test_intersect_neuron_with_roi_returns_empty_mesh_for_no_overlap(monkeypatch) -> None:
     processing = NeuronProcessing()
-    monkeypatch.setattr(mainproc.trimesh.boolean, "engines_available", {"manifold"})
-    monkeypatch.setattr(mainproc.trimesh.boolean, "intersection", lambda *args, **kwargs: None)
+    monkeypatch.setattr(trimesh.boolean, "engines_available", {"manifold"})
+    monkeypatch.setattr(trimesh.boolean, "intersection", lambda *args, **kwargs: None)
 
     result = processing.intersect_neuron_with_roi(
         _make_neuron(),

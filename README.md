@@ -16,7 +16,7 @@ Install the Python dependencies:
 python -m pip install -r requirements.txt
 ```
 
-Open one of the notebooks under [`scripts/`](scripts/) in your notebook environment. The contact example uses neuPrint data; local mesh loading and in-memory analysis helpers are available in `src/preproc.py` and `src/mainproc.py`.
+Open one of the notebooks under [`scripts/`](scripts/) in your notebook environment. The contact example uses neuPrint data; local mesh loading and in-memory analysis helpers are available in `src/preprocessing/` and `src/mainprocessing/` (with legacy `src/preproc.py` and `src/mainproc.py` facades).
 
 Put a file "token.txt" in your repository root folder containing the neuprint API access token for online neuPrint interactions, e.g. fetching meshes.
 
@@ -67,10 +67,12 @@ ranked_neighbors = detector.find_nearby_neurons(bodyId=12345, threshold_nm=500)
 
 ## Code map
 
-- [`src/`](src/.) main application source code
-  - [`src/preproc.py`](src/preproc.py) loads and prepares mesh and dataset inputs.
-  - [`src/mainproc.py`](src/mainproc.py) contains the geometry and neuron-pair analysis methods.
-  - [`src/postproc.py`](src/postproc.py) exports tabular summaries and creates visualizations and reports.
+- [`src/`](src/.) main application source code, organized into stage packages
+  with per-area modules and compatibility facades:
+  - [`src/preprocessing/`](src/preprocessing/) loads and prepares mesh and dataset inputs (CLI, datasets, neuPrint/SFTP I/O, mesh loading and repair).
+  - [`src/mainprocessing/`](src/mainprocessing/) contains the geometry and neuron-pair analysis methods (`bush/`, `anatomy/`, and `contact/`).
+  - [`src/postprocessing/`](src/postprocessing/) exports tabular summaries and creates visualizations and reports (`reporting/` and `viz/`).
+  - [`src/preproc.py`](src/preproc.py), [`src/mainproc.py`](src/mainproc.py), and [`src/postproc.py`](src/postproc.py) remain as compatibility facades re-exporting the historical top-level APIs.
   - [`src/config.py`](src/config.py) defines the data, analysis, and visualization configuration objects.
 - [`scripts/`](scripts/.) deployment scripts and database helper scripts
 - [`data/`](data/.) analysis results and data such as mesh files used as input

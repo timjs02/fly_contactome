@@ -9,8 +9,8 @@ SRC_DIRECTORY = REPOSITORY_ROOT / "src"
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-import mainproc
-from mainproc import NeuronComp
+from mainprocessing.contact import neuron_comp
+from mainprocessing.contact.neuron_comp import NeuronComp
 
 
 def _comparison(
@@ -93,7 +93,7 @@ def test_sampled_surface_proximity_refreshes_mesh_after_vertex_update():
 def test_sampled_surface_proximity_streams_triangle_chunks(monkeypatch):
     comparison = _comparison()
     expected = comparison.sampled_surface_proximity_metrics(1, 2, threshold_nm=0.5)
-    monkeypatch.setattr(mainproc, "_SURFACE_SAMPLE_CHUNK_SIZE", 1)
+    monkeypatch.setattr(neuron_comp, "_SURFACE_SAMPLE_CHUNK_SIZE", 1)
 
     chunked = comparison.sampled_surface_proximity_metrics(1, 2, threshold_nm=0.5)
 

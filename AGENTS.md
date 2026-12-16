@@ -14,13 +14,16 @@ pipeline.
 - `src/` - current Python application modules:
   - `config.py` - validated `DataConfig`, `RunConfig`, and
     `VisualizationConfig` values.
-  - `preproc.py` - argument parsing, local OBJ loading, mesh preloading,
-    KD-trees, bounding boxes, neuPrint/neuPrint fetch helpers, and navis
-    interoperability.
-  - `mainproc.py` - geometry and contact algorithms, neuron-pair comparisons,
-    bush/component/spline analysis, and mesh-processing classes.
-  - `postproc.py` - CSV exports, comparisons, Markdown run reports, voxel
-    plots, and static or interactive contact visualizations.
+  - `preprocessing/` - stage package split by area: `cli.py` (argument parsing),
+    `datasets.py`, `neuprint_io.py`, `sftp_io.py`, `mesh_io.py` (OBJ loading,
+    preloading, KD-trees, bounding boxes), and `mesh_repair.py`.
+  - `mainprocessing/` - stage package split by area: `bush/` (`geometry.py`,
+    `splines.py`, `analysis.py`, `pipeline.py`), `anatomy/` (`roi.py`,
+    `detection.py`), and `contact/` (`neuron_comp.py`).
+  - `postprocessing/` - stage package split by area: `reporting/` (`export.py`,
+    `document.py`) and `viz/` (`static.py`, `interactive.py`, `navis_view.py`).
+  - `preproc.py`, `mainproc.py`, `postproc.py`, `roi_hull.py` - compatibility
+    facades that re-export the historical top-level APIs.
   - `runner.py` - repeatable command-line run orchestration. It creates
     timestamped run directories, prunes pairs by AABB overlap, runs threshold
     and voxel sweeps, and writes reports/artifacts.
