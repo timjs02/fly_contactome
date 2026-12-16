@@ -6,6 +6,7 @@ import logging
 import os
 from collections.abc import Mapping, Sequence
 from numbers import Integral, Real
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from typing import Any
@@ -1088,6 +1089,8 @@ def navis_fix_mesh_dict(
     flags: dict | None,
     *,
     return_originals: bool = False,
+    parallel: bool = False,
+    max_workers: int | None = None,
 ) -> (
     dict[int, navis.core.MeshNeuron]
     | tuple[dict[int, navis.core.MeshNeuron], dict[int, navis.core.MeshNeuron]]
@@ -1137,20 +1140,38 @@ def navis_fix_mesh_dict(
     fill_holes = bool(flags.get("fill_holes", False))
     inplace = bool(flags.get("inplace", False))
 
-    for bid, mesh in mesh_dict.items():
-        if not isinstance(mesh, navis.core.MeshNeuron):
-            continue
+    items = [
+        (bid, mesh)
+        for bid, mesh in mesh_dict.items()
+        if isinstance(mesh, navis.core.MeshNeuron)
+    ]
+
+    def _fix_one(
+        item: tuple[int, navis.core.MeshNeuron],
+    ) -> tuple[int, navis.core.MeshNeuron | None, navis.core.MeshNeuron]:
+        bid, mesh = item
         try:
-            if return_originals:
-                original_meshes[bid] = mesh.copy()
+            orig = mesh.copy() if return_originals else None
             working_mesh = mesh if inplace else mesh.copy()
-            fixed_meshes[bid] = fix_mesh_neuron(
+            fixed = fix_mesh_neuron(
                 working_mesh,
                 fill_holes=fill_holes,
                 remove_fragments=remove_fragments,
             )
+            return bid, orig, fixed
         except Exception as exc:
             raise RuntimeError(f"Mesh fixing failed for body ID {bid}: {exc}") from exc
+
+    if parallel:
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            results = list(pool.map(_fix_one, items))
+    else:
+        results = [_fix_one(item) for item in items]
+
+    for bid, orig, fixed in results:
+        if return_originals and orig is not None:
+            original_meshes[bid] = orig
+        fixed_meshes[bid] = fixed
 
     if return_originals:
         return original_meshes, fixed_meshes

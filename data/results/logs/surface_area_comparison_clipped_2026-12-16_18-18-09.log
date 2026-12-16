@@ -1,0 +1,1731 @@
+Got 1773 body ids for type Mi1
+Prepared 20 ROI hulls
+Starting batch 0 at 2026-12-16_18h-18min-18sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.88s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.10s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.18it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:03<00:00,  3.46s/it]100%|██████████| 1/1 [00:03<00:00,  3.46s/it]
+Constructed mesh map in batch 0
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 0
+Computed 210 results in batch 0
+Starting batch 1 at 2026-12-16_18h-20min-42sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:10,  2.57s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.15s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.43it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:03<00:00,  3.02s/it]100%|██████████| 1/1 [00:03<00:00,  3.02s/it]
+Constructed mesh map in batch 1
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 1
+Computed 210 results in batch 1
+Starting batch 2 at 2026-12-16_18h-22min-53sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.18s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.16s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.09it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:03<00:00,  3.46s/it]100%|██████████| 1/1 [00:03<00:00,  3.46s/it]
+Constructed mesh map in batch 2
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 2
+Computed 210 results in batch 2
+Starting batch 3 at 2026-12-16_18h-25min-01sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.09s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.60it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.83s/it]100%|██████████| 1/1 [00:02<00:00,  2.83s/it]
+Constructed mesh map in batch 3
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 3
+Computed 210 results in batch 3
+Starting batch 4 at 2026-12-16_18h-26min-49sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.33s/it]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.62it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.75s/it]100%|██████████| 1/1 [00:02<00:00,  2.75s/it]
+Constructed mesh map in batch 4
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 4
+Computed 210 results in batch 4
+Starting batch 5 at 2026-12-16_18h-28min-33sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.93s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.16it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.47it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:03<00:00,  3.38s/it]100%|██████████| 1/1 [00:03<00:00,  3.38s/it]
+Constructed mesh map in batch 5
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 5
+Computed 210 results in batch 5
+Starting batch 6 at 2026-12-16_18h-31min-42sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.67s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.30it/s]Fetching:  60%|██████    | 3/5 [00:01<00:00,  2.05it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.32it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.44it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.72s/it]100%|██████████| 1/1 [00:02<00:00,  2.72s/it]
+Constructed mesh map in batch 6
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 6
+Computed 210 results in batch 6
+Starting batch 7 at 2026-12-16_18h-33min-31sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.13s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.66it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.24it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.79s/it]100%|██████████| 1/1 [00:02<00:00,  2.79s/it]
+Constructed mesh map in batch 7
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 7
+Computed 210 results in batch 7
+Starting batch 8 at 2026-12-16_18h-35min-19sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.94s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.07it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.73it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.46it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.96s/it]100%|██████████| 1/1 [00:02<00:00,  2.96s/it]
+Constructed mesh map in batch 8
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 8
+Computed 210 results in batch 8
+Starting batch 9 at 2026-12-16_18h-37min-19sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.82s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.05s/it]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.90it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.79s/it]100%|██████████| 1/1 [00:02<00:00,  2.79s/it]
+Constructed mesh map in batch 9
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 9
+Computed 210 results in batch 9
+Starting batch 10 at 2026-12-16_18h-39min-17sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.04s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.63it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.62it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.79s/it]100%|██████████| 1/1 [00:02<00:00,  2.79s/it]
+Constructed mesh map in batch 10
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 10
+Computed 210 results in batch 10
+Starting batch 11 at 2026-12-16_18h-41min-02sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.94s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.14it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.79it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.45it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.83s/it]100%|██████████| 1/1 [00:02<00:00,  2.83s/it]
+Constructed mesh map in batch 11
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 11
+Computed 210 results in batch 11
+Starting batch 12 at 2026-12-16_18h-42min-55sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.34s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.03s/it]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.89it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.75s/it]100%|██████████| 1/1 [00:02<00:00,  2.75s/it]
+Constructed mesh map in batch 12
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 12
+Computed 210 results in batch 12
+Starting batch 13 at 2026-12-16_18h-44min-43sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.03s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.01s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.53it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.87s/it]100%|██████████| 1/1 [00:02<00:00,  2.87s/it]
+Constructed mesh map in batch 13
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 13
+Computed 210 results in batch 13
+Starting batch 14 at 2026-12-16_18h-46min-37sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.91s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.14it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.61it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.25it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.56s/it]100%|██████████| 1/1 [00:02<00:00,  2.56s/it]
+Constructed mesh map in batch 14
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 14
+Computed 210 results in batch 14
+Starting batch 15 at 2026-12-16_18h-48min-21sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.95s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.44it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.02it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.78s/it]100%|██████████| 1/1 [00:02<00:00,  2.78s/it]
+Constructed mesh map in batch 15
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 15
+Computed 210 results in batch 15
+Starting batch 16 at 2026-12-16_18h-50min-08sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.83s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.05s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.60it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.95it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.81s/it]100%|██████████| 1/1 [00:02<00:00,  2.81s/it]
+Constructed mesh map in batch 16
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 16
+Computed 210 results in batch 16
+Starting batch 17 at 2026-12-16_18h-52min-01sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.98s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.05it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.32it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.65s/it]100%|██████████| 1/1 [00:02<00:00,  2.65s/it]
+Constructed mesh map in batch 17
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 17
+Computed 210 results in batch 17
+Starting batch 18 at 2026-12-16_18h-53min-55sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.03s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.08s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.27it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.58it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.85s/it]100%|██████████| 1/1 [00:02<00:00,  2.85s/it]
+Constructed mesh map in batch 18
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 18
+Computed 210 results in batch 18
+Starting batch 19 at 2026-12-16_18h-55min-52sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.88s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.04s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.15it/s]Fetching: 100%|██████████| 5/5 [00:03<00:00,  1.83it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.78s/it]100%|██████████| 1/1 [00:02<00:00,  2.78s/it]
+Constructed mesh map in batch 19
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 19
+Computed 210 results in batch 19
+Starting batch 20 at 2026-12-16_18h-58min-00sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.49s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.10s/it]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.55it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  3.00s/it]100%|██████████| 1/1 [00:02<00:00,  3.00s/it]
+Constructed mesh map in batch 20
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 20
+Computed 210 results in batch 20
+Starting batch 21 at 2026-12-16_19h-00min-13sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.21s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.03it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.74it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.48it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.76s/it]100%|██████████| 1/1 [00:02<00:00,  2.76s/it]
+Constructed mesh map in batch 21
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 21
+Computed 210 results in batch 21
+Starting batch 22 at 2026-12-16_19h-02min-11sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.78s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.11it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.37it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.81it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.70s/it]100%|██████████| 1/1 [00:02<00:00,  2.70s/it]
+Constructed mesh map in batch 22
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 22
+Computed 210 results in batch 22
+Starting batch 23 at 2026-12-16_19h-04min-03sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.29s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.02s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.58it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.26it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.03it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.77s/it]100%|██████████| 1/1 [00:02<00:00,  2.77s/it]
+Constructed mesh map in batch 23
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 23
+Computed 210 results in batch 23
+Starting batch 24 at 2026-12-16_19h-06min-03sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.45s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.38it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  1.82it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.73s/it]100%|██████████| 1/1 [00:02<00:00,  2.73s/it]
+Constructed mesh map in batch 24
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 24
+Computed 210 results in batch 24
+Starting batch 25 at 2026-12-16_19h-11min-21sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:11,  2.98s/it]Fetching:  40%|████      | 2/5 [00:03<00:05,  1.76s/it]Fetching:  80%|████████  | 4/5 [00:03<00:00,  1.45it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.80s/it]100%|██████████| 1/1 [00:02<00:00,  2.80s/it]
+Constructed mesh map in batch 25
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 25
+Computed 210 results in batch 25
+Starting batch 26 at 2026-12-16_19h-13min-47sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:03<00:14,  3.63s/it]Fetching:  40%|████      | 2/5 [00:03<00:04,  1.62s/it]Fetching:  60%|██████    | 3/5 [00:04<00:02,  1.02s/it]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:03<00:00,  3.75s/it]100%|██████████| 1/1 [00:03<00:00,  3.75s/it]
+Constructed mesh map in batch 26
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 26
+Computed 210 results in batch 26
+Starting batch 27 at 2026-12-16_19h-17min-22sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.89s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.02it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.62it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.28it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.64s/it]100%|██████████| 1/1 [00:02<00:00,  2.64s/it]
+Constructed mesh map in batch 27
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 27
+Computed 210 results in batch 27
+Starting batch 28 at 2026-12-16_19h-19min-26sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.25s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.13s/it]Fetching:  60%|██████    | 3/5 [00:03<00:01,  1.12it/s]Fetching: 100%|██████████| 5/5 [00:03<00:00,  2.17it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.71s/it]100%|██████████| 1/1 [00:02<00:00,  2.71s/it]
+Constructed mesh map in batch 28
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 28
+Computed 210 results in batch 28
+Starting batch 29 at 2026-12-16_19h-22min-56sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.30s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.03s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.01it/s]Fetching: 100%|██████████| 5/5 [00:03<00:00,  2.26it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.81s/it]100%|██████████| 1/1 [00:02<00:00,  2.81s/it]
+Constructed mesh map in batch 29
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 29
+Computed 210 results in batch 29
+Starting batch 30 at 2026-12-16_19h-25min-02sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.17s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.20s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  1.99it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.73s/it]100%|██████████| 1/1 [00:02<00:00,  2.73s/it]
+Constructed mesh map in batch 30
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 30
+Computed 210 results in batch 30
+Starting batch 31 at 2026-12-16_19h-26min-59sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.75s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.21s/it]Fetching:  80%|████████  | 4/5 [00:03<00:00,  1.55it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.80s/it]100%|██████████| 1/1 [00:02<00:00,  2.80s/it]
+Constructed mesh map in batch 31
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 31
+Computed 210 results in batch 31
+Starting batch 32 at 2026-12-16_19h-30min-30sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.09s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.09s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  1.93it/s]Fetching: 100%|██████████| 5/5 [00:03<00:00,  2.25it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.63s/it]100%|██████████| 1/1 [00:02<00:00,  2.64s/it]
+Constructed mesh map in batch 32
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 32
+Computed 210 results in batch 32
+Starting batch 33 at 2026-12-16_19h-32min-26sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.27s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  1.99it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.45it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.43s/it]100%|██████████| 1/1 [00:02<00:00,  2.43s/it]
+Constructed mesh map in batch 33
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 33
+Computed 210 results in batch 33
+Starting batch 34 at 2026-12-16_19h-34min-24sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.08s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.18s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  1.81it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.41s/it]100%|██████████| 1/1 [00:02<00:00,  2.41s/it]
+Constructed mesh map in batch 34
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 34
+Computed 210 results in batch 34
+Starting batch 35 at 2026-12-16_19h-36min-30sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.89s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.41it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.34s/it]100%|██████████| 1/1 [00:02<00:00,  2.34s/it]
+Constructed mesh map in batch 35
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 35
+Computed 210 results in batch 35
+Starting batch 36 at 2026-12-16_19h-40min-59sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:11,  2.80s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.25s/it]Fetching:  60%|██████    | 3/5 [00:03<00:01,  1.31it/s]Fetching: 100%|██████████| 5/5 [00:03<00:00,  2.79it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.43s/it]100%|██████████| 1/1 [00:02<00:00,  2.43s/it]
+Constructed mesh map in batch 36
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 36
+Computed 210 results in batch 36
+Starting batch 37 at 2026-12-16_19h-43min-03sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:10,  2.51s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.31it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.39s/it]100%|██████████| 1/1 [00:02<00:00,  2.39s/it]
+Constructed mesh map in batch 37
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 37
+Computed 210 results in batch 37
+Starting batch 38 at 2026-12-16_19h-45min-02sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.23s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.14s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.08it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.34s/it]100%|██████████| 1/1 [00:02<00:00,  2.34s/it]
+Constructed mesh map in batch 38
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 38
+Computed 210 results in batch 38
+Starting batch 39 at 2026-12-16_19h-47min-03sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.11s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.63it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.05it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.62it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.39s/it]100%|██████████| 1/1 [00:02<00:00,  2.39s/it]
+Constructed mesh map in batch 39
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 39
+Computed 210 results in batch 39
+Starting batch 40 at 2026-12-16_19h-49min-10sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.42s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.09s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.24it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.88it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]
+Constructed mesh map in batch 40
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 40
+Computed 210 results in batch 40
+Starting batch 41 at 2026-12-16_19h-52min-22sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.21s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.52it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.66it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.30s/it]100%|██████████| 1/1 [00:02<00:00,  2.30s/it]
+Constructed mesh map in batch 41
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 41
+Computed 210 results in batch 41
+Starting batch 42 at 2026-12-16_19h-54min-22sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.20s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.03s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.23it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.44it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.40s/it]100%|██████████| 1/1 [00:02<00:00,  2.40s/it]
+Constructed mesh map in batch 42
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 42
+Computed 210 results in batch 42
+Starting batch 43 at 2026-12-16_19h-56min-22sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.96s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.14s/it]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.35s/it]100%|██████████| 1/1 [00:02<00:00,  2.35s/it]
+Constructed mesh map in batch 43
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 43
+Computed 210 results in batch 43
+Starting batch 44 at 2026-12-16_19h-58min-15sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.42s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.50it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.43it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.55s/it]100%|██████████| 1/1 [00:02<00:00,  2.55s/it]
+Constructed mesh map in batch 44
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 44
+Computed 210 results in batch 44
+Starting batch 45 at 2026-12-16_20h-00min-18sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.15s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.02it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.42it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.30it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.24s/it]100%|██████████| 1/1 [00:02<00:00,  2.24s/it]
+Constructed mesh map in batch 45
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 45
+Computed 210 results in batch 45
+Starting batch 46 at 2026-12-16_20h-02min-17sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.41s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.14s/it]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.76it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.28s/it]100%|██████████| 1/1 [00:02<00:00,  2.28s/it]
+Constructed mesh map in batch 46
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 46
+Computed 210 results in batch 46
+Starting batch 47 at 2026-12-16_20h-05min-43sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.70s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.04it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.71it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.41it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.32s/it]100%|██████████| 1/1 [00:02<00:00,  2.32s/it]
+Constructed mesh map in batch 47
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 47
+Computed 210 results in batch 47
+Starting batch 48 at 2026-12-16_20h-07min-46sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:10,  2.53s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.13s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.11it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.32s/it]100%|██████████| 1/1 [00:02<00:00,  2.32s/it]
+Constructed mesh map in batch 48
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 48
+Computed 210 results in batch 48
+Starting batch 49 at 2026-12-16_20h-09min-47sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:10,  2.60s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.37it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.44it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.38s/it]100%|██████████| 1/1 [00:02<00:00,  2.38s/it]
+Constructed mesh map in batch 49
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 49
+Computed 210 results in batch 49
+Starting batch 50 at 2026-12-16_20h-11min-44sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.02s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.01it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.34it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.42it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.45s/it]100%|██████████| 1/1 [00:02<00:00,  2.45s/it]
+Constructed mesh map in batch 50
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 50
+Computed 210 results in batch 50
+Starting batch 51 at 2026-12-16_20h-13min-46sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.93s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.12it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.69it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.35it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.42s/it]100%|██████████| 1/1 [00:02<00:00,  2.42s/it]
+Constructed mesh map in batch 51
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 51
+Computed 210 results in batch 51
+Starting batch 52 at 2026-12-16_20h-16min-59sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.17s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.49it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.48it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]
+Constructed mesh map in batch 52
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 52
+Computed 210 results in batch 52
+Starting batch 53 at 2026-12-16_20h-18min-55sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.84s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.02s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.53it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.94it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.63s/it]100%|██████████| 1/1 [00:02<00:00,  2.63s/it]
+Constructed mesh map in batch 53
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 53
+Computed 210 results in batch 53
+Starting batch 54 at 2026-12-16_20h-20min-54sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.95s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.75it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.06it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.37s/it]100%|██████████| 1/1 [00:02<00:00,  2.37s/it]
+Constructed mesh map in batch 54
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 54
+Computed 210 results in batch 54
+Starting batch 55 at 2026-12-16_20h-22min-57sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.77s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.03s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.13it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.66it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.28s/it]100%|██████████| 1/1 [00:02<00:00,  2.28s/it]
+Constructed mesh map in batch 55
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 55
+Computed 210 results in batch 55
+Starting batch 56 at 2026-12-16_20h-24min-55sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.66s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.07it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.65it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.35s/it]100%|██████████| 1/1 [00:02<00:00,  2.35s/it]
+Constructed mesh map in batch 56
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 56
+Computed 210 results in batch 56
+Starting batch 57 at 2026-12-16_20h-26min-46sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.59s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.24it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.69it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.22it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.27s/it]100%|██████████| 1/1 [00:02<00:00,  2.27s/it]
+Constructed mesh map in batch 57
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 57
+Computed 210 results in batch 57
+Starting batch 58 at 2026-12-16_20h-29min-47sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.73s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.04it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.71it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.13it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]
+Constructed mesh map in batch 58
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 58
+Computed 210 results in batch 58
+Starting batch 59 at 2026-12-16_20h-33min-06sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:10,  2.70s/it]Fetching:  40%|████      | 2/5 [00:03<00:03,  1.31s/it]Fetching:  60%|██████    | 3/5 [00:03<00:01,  1.26it/s]Fetching:  80%|████████  | 4/5 [00:03<00:00,  1.71it/s]Fetching: 100%|██████████| 5/5 [00:03<00:00,  2.18it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.48s/it]100%|██████████| 1/1 [00:02<00:00,  2.48s/it]
+Constructed mesh map in batch 59
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 59
+Computed 210 results in batch 59
+Starting batch 60 at 2026-12-16_20h-36min-34sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:10,  2.70s/it]Fetching:  40%|████      | 2/5 [00:03<00:03,  1.30s/it]Fetching:  60%|██████    | 3/5 [00:03<00:01,  1.26it/s]Fetching: 100%|██████████| 5/5 [00:03<00:00,  2.28it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.50s/it]100%|██████████| 1/1 [00:02<00:00,  2.50s/it]
+Constructed mesh map in batch 60
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 60
+Computed 210 results in batch 60
+Starting batch 61 at 2026-12-16_20h-39min-57sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.31s/it]Fetching:  40%|████      | 2/5 [00:03<00:04,  1.48s/it]Fetching: 100%|██████████| 5/5 [00:03<00:00,  1.65it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.34s/it]100%|██████████| 1/1 [00:02<00:00,  2.34s/it]
+Constructed mesh map in batch 61
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 61
+Computed 210 results in batch 61
+Starting batch 62 at 2026-12-16_20h-41min-54sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.30s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.41it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  1.92it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.40it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.13s/it]100%|██████████| 1/1 [00:02<00:00,  2.13s/it]
+Constructed mesh map in batch 62
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 62
+Computed 210 results in batch 62
+Starting batch 63 at 2026-12-16_20h-43min-55sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.20s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.02it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.22it/s]Fetching:  80%|████████  | 4/5 [00:03<00:00,  1.49it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.14s/it]100%|██████████| 1/1 [00:02<00:00,  2.14s/it]
+Constructed mesh map in batch 63
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 63
+Computed 210 results in batch 63
+Starting batch 64 at 2026-12-16_20h-45min-56sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.27s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.52it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.10it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.44it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.32s/it]100%|██████████| 1/1 [00:02<00:00,  2.32s/it]
+Constructed mesh map in batch 64
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 64
+Computed 210 results in batch 64
+Starting batch 65 at 2026-12-16_20h-47min-56sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.71s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.02it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.69it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.67it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.29s/it]100%|██████████| 1/1 [00:02<00:00,  2.29s/it]
+Constructed mesh map in batch 65
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 65
+Computed 210 results in batch 65
+Starting batch 66 at 2026-12-16_20h-49min-58sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.35s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.06s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.59it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.30s/it]100%|██████████| 1/1 [00:02<00:00,  2.30s/it]
+Constructed mesh map in batch 66
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 66
+Computed 210 results in batch 66
+Starting batch 67 at 2026-12-16_20h-53min-06sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.84s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.16it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.65it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.74it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]
+Constructed mesh map in batch 67
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 67
+Computed 210 results in batch 67
+Starting batch 68 at 2026-12-16_20h-55min-01sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.34s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.06s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.22it/s]Fetching: 100%|██████████| 5/5 [00:03<00:00,  2.29it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]
+Constructed mesh map in batch 68
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 68
+Computed 210 results in batch 68
+Starting batch 69 at 2026-12-16_20h-57min-00sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.78s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.06it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.63it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  1.94it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.32s/it]100%|██████████| 1/1 [00:02<00:00,  2.32s/it]
+Constructed mesh map in batch 69
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 69
+Computed 210 results in batch 69
+Starting batch 70 at 2026-12-16_20h-58min-56sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.58s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.16it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.02it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.55s/it]100%|██████████| 1/1 [00:02<00:00,  2.55s/it]
+Constructed mesh map in batch 70
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 70
+Computed 210 results in batch 70
+Starting batch 71 at 2026-12-16_21h-00min-55sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.06s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.05it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.16it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.48s/it]100%|██████████| 1/1 [00:02<00:00,  2.48s/it]
+Constructed mesh map in batch 71
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 71
+Computed 210 results in batch 71
+Starting batch 72 at 2026-12-16_21h-02min-47sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.81s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.05s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.04it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.28s/it]100%|██████████| 1/1 [00:02<00:00,  2.28s/it]
+Constructed mesh map in batch 72
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 72
+Computed 210 results in batch 72
+Starting batch 73 at 2026-12-16_21h-04min-48sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.54s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.06s/it]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.96it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.22s/it]100%|██████████| 1/1 [00:02<00:00,  2.22s/it]
+Constructed mesh map in batch 73
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 73
+Computed 210 results in batch 73
+Starting batch 74 at 2026-12-16_21h-06min-39sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.73s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.14it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.83it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.51it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.18it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]
+Constructed mesh map in batch 74
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 74
+Computed 210 results in batch 74
+Starting batch 75 at 2026-12-16_21h-08min-36sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.18s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.56it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.69it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.34s/it]100%|██████████| 1/1 [00:02<00:00,  2.34s/it]
+Constructed mesh map in batch 75
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 75
+Computed 210 results in batch 75
+Starting batch 76 at 2026-12-16_21h-10min-33sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.91s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.02it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.73it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.31it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.30s/it]100%|██████████| 1/1 [00:02<00:00,  2.30s/it]
+Constructed mesh map in batch 76
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 76
+Computed 210 results in batch 76
+Starting batch 77 at 2026-12-16_21h-12min-29sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.54s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.01it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.49it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.29s/it]100%|██████████| 1/1 [00:02<00:00,  2.29s/it]
+Constructed mesh map in batch 77
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 77
+Computed 210 results in batch 77
+Starting batch 78 at 2026-12-16_21h-14min-22sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.05s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.61it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.83it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]
+Constructed mesh map in batch 78
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 78
+Computed 210 results in batch 78
+Starting batch 79 at 2026-12-16_21h-17min-31sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.33s/it]Fetching:  40%|████      | 2/5 [00:03<00:04,  1.50s/it]Fetching:  60%|██████    | 3/5 [00:03<00:01,  1.16it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.29s/it]100%|██████████| 1/1 [00:02<00:00,  2.29s/it]
+Constructed mesh map in batch 79
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 79
+Computed 210 results in batch 79
+Starting batch 80 at 2026-12-16_21h-19min-28sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.84s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.01s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.64it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.25it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.94it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.25s/it]100%|██████████| 1/1 [00:02<00:00,  2.25s/it]
+Constructed mesh map in batch 80
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 80
+Computed 210 results in batch 80
+Starting batch 81 at 2026-12-16_21h-21min-25sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.73s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.07it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.48it/s]Fetching: 100%|██████████| 5/5 [00:03<00:00,  2.16it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]
+Constructed mesh map in batch 81
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 81
+Computed 210 results in batch 81
+Starting batch 82 at 2026-12-16_21h-23min-19sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.00s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.00it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.63it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.20s/it]100%|██████████| 1/1 [00:02<00:00,  2.20s/it]
+Constructed mesh map in batch 82
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 82
+Computed 210 results in batch 82
+Starting batch 83 at 2026-12-16_21h-25min-13sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.16s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.05it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.74it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.46it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]
+Constructed mesh map in batch 83
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 83
+Computed 210 results in batch 83
+Starting batch 84 at 2026-12-16_21h-27min-05sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.07s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.10it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.26it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.29s/it]100%|██████████| 1/1 [00:02<00:00,  2.29s/it]
+Constructed mesh map in batch 84
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 84
+Computed 210 results in batch 84
+Starting batch 85 at 2026-12-16_21h-28min-56sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.71s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.17it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.52it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.93s/it]100%|██████████| 1/1 [00:02<00:00,  2.93s/it]
+Constructed mesh map in batch 85
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 85
+Computed 210 results in batch 85
+Starting batch 86 at 2026-12-16_21h-30min-54sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.04s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.02it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.51it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.60s/it]100%|██████████| 1/1 [00:02<00:00,  2.60s/it]
+Constructed mesh map in batch 86
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 86
+Computed 210 results in batch 86
+Starting batch 87 at 2026-12-16_21h-32min-43sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.66s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.07it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.55it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.52s/it]100%|██████████| 1/1 [00:02<00:00,  2.52s/it]
+Constructed mesh map in batch 87
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 87
+Computed 210 results in batch 87
+Starting batch 88 at 2026-12-16_21h-34min-40sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.89s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.06s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.14it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.68s/it]100%|██████████| 1/1 [00:02<00:00,  2.68s/it]
+Constructed mesh map in batch 88
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 88
+Computed 210 results in batch 88
+Starting batch 89 at 2026-12-16_21h-36min-36sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.34s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.03s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.39it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.73s/it]100%|██████████| 1/1 [00:02<00:00,  2.73s/it]
+Constructed mesh map in batch 89
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 89
+Computed 210 results in batch 89
+Starting batch 90 at 2026-12-16_21h-38min-23sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.82s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.22it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.65it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.28it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]
+Constructed mesh map in batch 90
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 90
+Computed 210 results in batch 90
+Starting batch 91 at 2026-12-16_21h-40min-19sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.99s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.08it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.59it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.20it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]
+Constructed mesh map in batch 91
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 91
+Computed 210 results in batch 91
+Starting batch 92 at 2026-12-16_21h-42min-03sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.06s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.67it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.11it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.20s/it]100%|██████████| 1/1 [00:02<00:00,  2.20s/it]
+Constructed mesh map in batch 92
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 92
+Computed 210 results in batch 92
+Starting batch 93 at 2026-12-16_21h-43min-53sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.61s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.04s/it]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.36s/it]100%|██████████| 1/1 [00:02<00:00,  2.36s/it]
+Constructed mesh map in batch 93
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 93
+Computed 210 results in batch 93
+Starting batch 94 at 2026-12-16_21h-47min-02sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.30s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.51it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.13it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.84it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.43s/it]100%|██████████| 1/1 [00:02<00:00,  2.43s/it]
+Constructed mesh map in batch 94
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 94
+Computed 210 results in batch 94
+Starting batch 95 at 2026-12-16_21h-48min-56sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.34s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.03s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.10it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.37s/it]100%|██████████| 1/1 [00:02<00:00,  2.37s/it]
+Constructed mesh map in batch 95
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 95
+Computed 210 results in batch 95
+Starting batch 96 at 2026-12-16_21h-50min-47sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.86s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.18it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.76it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.51it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.32s/it]100%|██████████| 1/1 [00:02<00:00,  2.32s/it]
+Constructed mesh map in batch 96
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 96
+Computed 210 results in batch 96
+Starting batch 97 at 2026-12-16_21h-52min-39sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.23s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  1.99it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.44s/it]100%|██████████| 1/1 [00:02<00:00,  2.45s/it]
+Constructed mesh map in batch 97
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 97
+Computed 210 results in batch 97
+Starting batch 98 at 2026-12-16_21h-54min-53sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.22s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.10s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.53it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.78it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.62s/it]100%|██████████| 1/1 [00:02<00:00,  2.62s/it]
+Constructed mesh map in batch 98
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 98
+Computed 210 results in batch 98
+Starting batch 99 at 2026-12-16_21h-56min-59sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.68s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.01it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.71it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.08it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.74s/it]100%|██████████| 1/1 [00:02<00:00,  2.74s/it]
+Constructed mesh map in batch 99
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 99
+Computed 210 results in batch 99
+Starting batch 100 at 2026-12-16_21h-59min-03sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.03s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.04it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.06it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.70s/it]100%|██████████| 1/1 [00:02<00:00,  2.70s/it]
+Constructed mesh map in batch 100
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 100
+Computed 210 results in batch 100
+Starting batch 101 at 2026-12-16_22h-01min-09sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.91s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.62it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.17it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.60it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.59s/it]100%|██████████| 1/1 [00:02<00:00,  2.60s/it]
+Constructed mesh map in batch 101
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 101
+Computed 210 results in batch 101
+Starting batch 102 at 2026-12-16_22h-04min-47sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:10,  2.58s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.29s/it]Fetching:  80%|████████  | 4/5 [00:03<00:00,  1.63it/s]Fetching: 100%|██████████| 5/5 [00:05<00:00,  1.00it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.50s/it]100%|██████████| 1/1 [00:02<00:00,  2.51s/it]
+Constructed mesh map in batch 102
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 102
+Computed 210 results in batch 102
+Starting batch 103 at 2026-12-16_22h-06min-53sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.06s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.02it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.56it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.83it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.44s/it]100%|██████████| 1/1 [00:02<00:00,  2.44s/it]
+Constructed mesh map in batch 103
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 103
+Computed 210 results in batch 103
+Starting batch 104 at 2026-12-16_22h-08min-43sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.36s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.46it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.73it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.44s/it]100%|██████████| 1/1 [00:02<00:00,  2.44s/it]
+Constructed mesh map in batch 104
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 104
+Computed 210 results in batch 104
+Starting batch 105 at 2026-12-16_22h-10min-43sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.89s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.71it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.03it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.34s/it]100%|██████████| 1/1 [00:02<00:00,  2.34s/it]
+Constructed mesh map in batch 105
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 105
+Computed 210 results in batch 105
+Starting batch 106 at 2026-12-16_22h-12min-42sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.97s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.07it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.30it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.36s/it]100%|██████████| 1/1 [00:02<00:00,  2.36s/it]
+Constructed mesh map in batch 106
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 106
+Computed 210 results in batch 106
+Starting batch 107 at 2026-12-16_22h-14min-45sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.93s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.01s/it]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.87it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.61s/it]100%|██████████| 1/1 [00:02<00:00,  2.61s/it]
+Constructed mesh map in batch 107
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 107
+Computed 210 results in batch 107
+Starting batch 108 at 2026-12-16_22h-17min-00sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.77s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.06s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.21it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.62it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.44s/it]100%|██████████| 1/1 [00:02<00:00,  2.44s/it]
+Constructed mesh map in batch 108
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 108
+Computed 210 results in batch 108
+Starting batch 109 at 2026-12-16_22h-19min-04sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.02s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.04s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.61it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.11it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.90it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:03<00:00,  3.48s/it]100%|██████████| 1/1 [00:03<00:00,  3.48s/it]
+Constructed mesh map in batch 109
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 109
+Computed 210 results in batch 109
+Starting batch 110 at 2026-12-16_22h-21min-00sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.75s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.58it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.94it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.44s/it]100%|██████████| 1/1 [00:02<00:00,  2.44s/it]
+Constructed mesh map in batch 110
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 110
+Computed 210 results in batch 110
+Starting batch 111 at 2026-12-16_22h-22min-52sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.19s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.01s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.61it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.11it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.41s/it]100%|██████████| 1/1 [00:02<00:00,  2.41s/it]
+Constructed mesh map in batch 111
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 111
+Computed 210 results in batch 111
+Starting batch 112 at 2026-12-16_22h-24min-49sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.68s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.10it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.58it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.40s/it]100%|██████████| 1/1 [00:02<00:00,  2.40s/it]
+Constructed mesh map in batch 112
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 112
+Computed 210 results in batch 112
+Starting batch 113 at 2026-12-16_22h-26min-41sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.66s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.21it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.71it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.50it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.33s/it]100%|██████████| 1/1 [00:02<00:00,  2.33s/it]
+Constructed mesh map in batch 113
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 113
+Computed 210 results in batch 113
+Starting batch 114 at 2026-12-16_22h-28min-33sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.71s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.31it/s]Fetching:  60%|██████    | 3/5 [00:01<00:00,  2.01it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  1.67it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.27s/it]100%|██████████| 1/1 [00:02<00:00,  2.27s/it]
+Constructed mesh map in batch 114
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 114
+Computed 210 results in batch 114
+Starting batch 115 at 2026-12-16_22h-31min-30sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.70s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.52it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.77it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]
+Constructed mesh map in batch 115
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 115
+Computed 210 results in batch 115
+Starting batch 116 at 2026-12-16_22h-33min-22sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.00s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.09it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.81it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.36s/it]100%|██████████| 1/1 [00:02<00:00,  2.36s/it]
+Constructed mesh map in batch 116
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 116
+Computed 210 results in batch 116
+Starting batch 117 at 2026-12-16_22h-35min-11sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.85s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.21it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.57it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.27it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.30s/it]100%|██████████| 1/1 [00:02<00:00,  2.30s/it]
+Constructed mesh map in batch 117
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 117
+Computed 210 results in batch 117
+Starting batch 118 at 2026-12-16_22h-37min-06sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.61s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.01it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.62it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.13it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.32s/it]100%|██████████| 1/1 [00:02<00:00,  2.32s/it]
+Constructed mesh map in batch 118
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 118
+Computed 210 results in batch 118
+Starting batch 119 at 2026-12-16_22h-39min-00sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.76s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.05it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.68it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.27it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.92it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.22s/it]100%|██████████| 1/1 [00:02<00:00,  2.22s/it]
+Constructed mesh map in batch 119
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 119
+Computed 210 results in batch 119
+Starting batch 120 at 2026-12-16_22h-40min-48sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.84s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.16s/it]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.67s/it]100%|██████████| 1/1 [00:02<00:00,  2.67s/it]
+Constructed mesh map in batch 120
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 120
+Computed 210 results in batch 120
+Starting batch 121 at 2026-12-16_22h-42min-39sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:11,  2.80s/it]Fetching:  40%|████      | 2/5 [00:03<00:04,  1.44s/it]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.24s/it]100%|██████████| 1/1 [00:02<00:00,  2.24s/it]
+Constructed mesh map in batch 121
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 121
+Computed 210 results in batch 121
+Starting batch 122 at 2026-12-16_22h-44min-35sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.08s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.04it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.64it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.25it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.47s/it]100%|██████████| 1/1 [00:02<00:00,  2.47s/it]
+Constructed mesh map in batch 122
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 122
+Computed 210 results in batch 122
+Starting batch 123 at 2026-12-16_22h-47min-42sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.28s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.12it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.26s/it]100%|██████████| 1/1 [00:02<00:00,  2.27s/it]
+Constructed mesh map in batch 123
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 123
+Computed 210 results in batch 123
+Starting batch 124 at 2026-12-16_22h-49min-30sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.68s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.19it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.90it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.76it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.65it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.29s/it]100%|██████████| 1/1 [00:02<00:00,  2.29s/it]
+Constructed mesh map in batch 124
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 124
+Computed 210 results in batch 124
+Starting batch 125 at 2026-12-16_22h-51min-23sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.85s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.08it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.48it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.27s/it]100%|██████████| 1/1 [00:02<00:00,  2.27s/it]
+Constructed mesh map in batch 125
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 125
+Computed 210 results in batch 125
+Starting batch 126 at 2026-12-16_22h-53min-17sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.84s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.18it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.80it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.58it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]
+Constructed mesh map in batch 126
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 126
+Computed 210 results in batch 126
+Starting batch 127 at 2026-12-16_22h-55min-06sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.96s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.02it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.71it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.43it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.33s/it]100%|██████████| 1/1 [00:02<00:00,  2.33s/it]
+Constructed mesh map in batch 127
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 127
+Computed 210 results in batch 127
+Starting batch 128 at 2026-12-16_22h-56min-52sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.08s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.30it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]
+Constructed mesh map in batch 128
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 128
+Computed 210 results in batch 128
+Starting batch 129 at 2026-12-16_22h-58min-50sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:10,  2.58s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.18s/it]Fetching: 100%|██████████| 5/5 [00:03<00:00,  2.49it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.68s/it]100%|██████████| 1/1 [00:02<00:00,  2.68s/it]
+Constructed mesh map in batch 129
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 129
+Computed 210 results in batch 129
+Starting batch 130 at 2026-12-16_23h-02min-00sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.10s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.63it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.13it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]
+Constructed mesh map in batch 130
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 130
+Computed 210 results in batch 130
+Starting batch 131 at 2026-12-16_23h-03min-52sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.85s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.08it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.57it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.25s/it]100%|██████████| 1/1 [00:02<00:00,  2.25s/it]
+Constructed mesh map in batch 131
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 131
+Computed 210 results in batch 131
+Starting batch 132 at 2026-12-16_23h-05min-46sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.21s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.49it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.40s/it]100%|██████████| 1/1 [00:02<00:00,  2.40s/it]
+Constructed mesh map in batch 132
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 132
+Computed 210 results in batch 132
+Starting batch 133 at 2026-12-16_23h-07min-35sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.61s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.12it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.81it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.55it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.37s/it]100%|██████████| 1/1 [00:02<00:00,  2.37s/it]
+Constructed mesh map in batch 133
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 133
+Computed 210 results in batch 133
+Starting batch 134 at 2026-12-16_23h-09min-27sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.96s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.02s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.65it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.35it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.41s/it]100%|██████████| 1/1 [00:02<00:00,  2.41s/it]
+Constructed mesh map in batch 134
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 134
+Computed 210 results in batch 134
+Starting batch 135 at 2026-12-16_23h-11min-15sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.07s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.01s/it]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.90it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.26s/it]100%|██████████| 1/1 [00:02<00:00,  2.26s/it]
+Constructed mesh map in batch 135
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 135
+Computed 210 results in batch 135
+Starting batch 136 at 2026-12-16_23h-13min-05sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.22s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.13it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]
+Constructed mesh map in batch 136
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 136
+Computed 210 results in batch 136
+Starting batch 137 at 2026-12-16_23h-14min-50sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.00s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.71it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.21it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]100%|██████████| 1/1 [00:02<00:00,  2.31s/it]
+Constructed mesh map in batch 137
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 137
+Computed 210 results in batch 137
+Starting batch 138 at 2026-12-16_23h-17min-53sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.91s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.78it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.31it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]100%|██████████| 1/1 [00:02<00:00,  2.23s/it]
+Constructed mesh map in batch 138
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 138
+Computed 210 results in batch 138
+Starting batch 139 at 2026-12-16_23h-19min-44sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.86s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.14it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.81it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.62it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:03<00:00,  3.12s/it]100%|██████████| 1/1 [00:03<00:00,  3.12s/it]
+Constructed mesh map in batch 139
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 139
+Computed 210 results in batch 139
+Starting batch 140 at 2026-12-16_23h-21min-31sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.73s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.21it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.48it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.28s/it]100%|██████████| 1/1 [00:02<00:00,  2.28s/it]
+Constructed mesh map in batch 140
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 140
+Computed 210 results in batch 140
+Starting batch 141 at 2026-12-16_23h-23min-22sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.73s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.01it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.16it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.20s/it]100%|██████████| 1/1 [00:02<00:00,  2.20s/it]
+Constructed mesh map in batch 141
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 141
+Computed 210 results in batch 141
+Starting batch 142 at 2026-12-16_23h-25min-06sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.29s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.11it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.40s/it]100%|██████████| 1/1 [00:02<00:00,  2.40s/it]
+Constructed mesh map in batch 142
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 142
+Computed 210 results in batch 142
+Starting batch 143 at 2026-12-16_23h-26min-57sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.19s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.46it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.70it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.25s/it]100%|██████████| 1/1 [00:02<00:00,  2.25s/it]
+Constructed mesh map in batch 143
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 143
+Computed 210 results in batch 143
+Starting batch 144 at 2026-12-16_23h-28min-45sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.06s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.04it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.69it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.47it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.27s/it]100%|██████████| 1/1 [00:02<00:00,  2.27s/it]
+Constructed mesh map in batch 144
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 144
+Computed 210 results in batch 144
+Starting batch 145 at 2026-12-16_23h-32min-19sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.93s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.65it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.29it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.33s/it]100%|██████████| 1/1 [00:02<00:00,  2.33s/it]
+Constructed mesh map in batch 145
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 145
+Computed 210 results in batch 145
+Starting batch 146 at 2026-12-16_23h-35min-27sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.96s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.12it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.64it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.59it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.25s/it]100%|██████████| 1/1 [00:02<00:00,  2.25s/it]
+Constructed mesh map in batch 146
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 146
+Computed 210 results in batch 146
+Starting batch 147 at 2026-12-16_23h-37min-15sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.16s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.29it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.11s/it]100%|██████████| 1/1 [00:02<00:00,  2.11s/it]
+Constructed mesh map in batch 147
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 147
+Computed 210 results in batch 147
+Starting batch 148 at 2026-12-16_23h-39min-02sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.12s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.04it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.69it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.48it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.35s/it]100%|██████████| 1/1 [00:02<00:00,  2.35s/it]
+Constructed mesh map in batch 148
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 148
+Computed 210 results in batch 148
+Starting batch 149 at 2026-12-16_23h-40min-53sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.02s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.09it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.52it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.98it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.45s/it]100%|██████████| 1/1 [00:02<00:00,  2.45s/it]
+Constructed mesh map in batch 149
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 149
+Computed 210 results in batch 149
+Starting batch 150 at 2026-12-16_23h-42min-53sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.30s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.09s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.25it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.61s/it]100%|██████████| 1/1 [00:02<00:00,  2.61s/it]
+Constructed mesh map in batch 150
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 150
+Computed 210 results in batch 150
+Starting batch 151 at 2026-12-16_23h-45min-02sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.34s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.45it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.60it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.50s/it]100%|██████████| 1/1 [00:02<00:00,  2.50s/it]
+Constructed mesh map in batch 151
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 151
+Computed 210 results in batch 151
+Starting batch 152 at 2026-12-16_23h-47min-05sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.10s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.62it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.04it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.16s/it]100%|██████████| 1/1 [00:02<00:00,  2.16s/it]
+Constructed mesh map in batch 152
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 152
+Computed 210 results in batch 152
+Starting batch 153 at 2026-12-16_23h-48min-59sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:10,  2.58s/it]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.34it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.78s/it]100%|██████████| 1/1 [00:02<00:00,  2.78s/it]
+Constructed mesh map in batch 153
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 153
+Computed 210 results in batch 153
+Starting batch 154 at 2026-12-16_23h-50min-56sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.84s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.75it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.43it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.19it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.24s/it]100%|██████████| 1/1 [00:02<00:00,  2.24s/it]
+Constructed mesh map in batch 154
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 154
+Computed 210 results in batch 154
+Starting batch 155 at 2026-12-16_23h-52min-47sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.61s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.33it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.32it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.75it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.56s/it]100%|██████████| 1/1 [00:02<00:00,  2.56s/it]
+Constructed mesh map in batch 155
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 155
+Computed 210 results in batch 155
+Starting batch 156 at 2026-12-16_23h-55min-47sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.83s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.06it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.37s/it]100%|██████████| 1/1 [00:02<00:00,  2.37s/it]
+Constructed mesh map in batch 156
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 156
+Computed 210 results in batch 156
+Starting batch 157 at 2026-12-16_23h-57min-33sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.84s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.18it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.87it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.75it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.43it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:03<00:00,  3.66s/it]100%|██████████| 1/1 [00:03<00:00,  3.66s/it]
+Constructed mesh map in batch 157
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 157
+Computed 210 results in batch 157
+Starting batch 158 at 2026-12-16_23h-59min-18sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.89s/it]Fetching:  60%|██████    | 3/5 [00:01<00:01,  1.89it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.69it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.58s/it]100%|██████████| 1/1 [00:02<00:00,  2.58s/it]
+Constructed mesh map in batch 158
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 158
+Computed 210 results in batch 158
+Starting batch 159 at 2026-12-17_00h-01min-12sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.33s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.04s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.21it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.53it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.44s/it]100%|██████████| 1/1 [00:02<00:00,  2.44s/it]
+Constructed mesh map in batch 159
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 159
+Computed 210 results in batch 159
+Starting batch 160 at 2026-12-17_00h-04min-36sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.08s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.02s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.38it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.10it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.34s/it]100%|██████████| 1/1 [00:02<00:00,  2.34s/it]
+Constructed mesh map in batch 160
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 160
+Computed 210 results in batch 160
+Starting batch 161 at 2026-12-17_00h-08min-01sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.34s/it]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.59it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:03<00:00,  3.33s/it]100%|██████████| 1/1 [00:03<00:00,  3.33s/it]
+Constructed mesh map in batch 161
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 161
+Computed 210 results in batch 161
+Starting batch 162 at 2026-12-17_00h-10min-13sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:09,  2.34s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.17s/it]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.46it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.80s/it]100%|██████████| 1/1 [00:02<00:00,  2.80s/it]
+Constructed mesh map in batch 162
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 162
+Computed 210 results in batch 162
+Starting batch 163 at 2026-12-17_00h-12min-15sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:10,  2.64s/it]Fetching: 100%|██████████| 5/5 [00:03<00:00,  1.99it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.60s/it]100%|██████████| 1/1 [00:02<00:00,  2.60s/it]
+Constructed mesh map in batch 163
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 163
+Computed 210 results in batch 163
+Starting batch 164 at 2026-12-17_00h-14min-26sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.73s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.05it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.32it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.25s/it]100%|██████████| 1/1 [00:02<00:00,  2.25s/it]
+Constructed mesh map in batch 164
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 164
+Computed 210 results in batch 164
+Starting batch 165 at 2026-12-17_00h-16min-10sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.70s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.06it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.60it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.24s/it]100%|██████████| 1/1 [00:02<00:00,  2.24s/it]
+Constructed mesh map in batch 165
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 165
+Computed 210 results in batch 165
+Starting batch 166 at 2026-12-17_00h-18min-07sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.97s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.14it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.18it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.33s/it]100%|██████████| 1/1 [00:02<00:00,  2.33s/it]
+Constructed mesh map in batch 166
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 166
+Computed 210 results in batch 166
+Starting batch 167 at 2026-12-17_00h-19min-54sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:06,  1.52s/it]Fetching:  40%|████      | 2/5 [00:01<00:02,  1.14it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.44it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.18it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.09s/it]100%|██████████| 1/1 [00:02<00:00,  2.09s/it]
+Constructed mesh map in batch 167
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 167
+Computed 210 results in batch 167
+Starting batch 168 at 2026-12-17_00h-21min-45sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:08,  2.09s/it]Fetching:  40%|████      | 2/5 [00:02<00:03,  1.03s/it]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.28it/s]Fetching: 100%|██████████| 5/5 [00:03<00:00,  1.94it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.24s/it]100%|██████████| 1/1 [00:02<00:00,  2.24s/it]
+Constructed mesh map in batch 168
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Constructed fixed mesh map in batch 168
+Computed 210 results in batch 168
+Starting batch 169 at 2026-12-17_00h-23min-38sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.99s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.12it/s]Fetching:  80%|████████  | 4/5 [00:02<00:00,  2.69it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.44s/it]100%|██████████| 1/1 [00:02<00:00,  2.44s/it]
+Constructed mesh map in batch 169
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 169
+Computed 210 results in batch 169
+Starting batch 170 at 2026-12-17_00h-25min-31sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:02<00:10,  2.73s/it]Fetching: 100%|██████████| 5/5 [00:02<00:00,  2.29it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:02<00:00,  2.26s/it]100%|██████████| 1/1 [00:02<00:00,  2.26s/it]
+Constructed mesh map in batch 170
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 170
+Computed 210 results in batch 170
+Starting batch 171 at 2026-12-17_00h-27min-31sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.90s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.09it/s]Fetching: 100%|██████████| 5/5 [00:02<00:00,  3.03it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:18<00:00, 18.25s/it]100%|██████████| 1/1 [00:18<00:00, 18.26s/it]
+Constructed mesh map in batch 171
+Filled mesh Mi1_L is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 171
+Computed 210 results in batch 171
+Starting batch 172 at 2026-12-17_00h-29min-38sec
+Fetching:   0%|          | 0/5 [00:00<?, ?it/s]Fetching:  20%|██        | 1/5 [00:01<00:07,  1.92s/it]Fetching:  40%|████      | 2/5 [00:02<00:02,  1.02it/s]Fetching:  60%|██████    | 3/5 [00:02<00:01,  1.66it/s]                                                         0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:03<00:00,  3.24s/it]100%|██████████| 1/1 [00:03<00:00,  3.24s/it]
+Constructed mesh map in batch 172
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_R is not watertight
+Filled mesh Mi1_L is not watertight
+Constructed fixed mesh map in batch 172
