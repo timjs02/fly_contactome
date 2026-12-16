@@ -22,3 +22,4 @@ data/results/**/*.htm
 /scripts/NAVIS_BRIDGE.md
 /.trunk/*
 !/.trunk/trunk.yaml
+/data/results/roi_hulls/
