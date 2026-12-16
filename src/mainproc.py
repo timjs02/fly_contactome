@@ -3475,7 +3475,7 @@ class NeuronComp(NeuronProcessing):
         if not hasattr(mesh, "faces") or not hasattr(mesh, "vertices"):
             raise ValueError(f"MeshNeuron for body_id {body_id} lacks faces or vertices")
         
-        return mesh.trimesh.area * (self.base_res**2)
+        return float(mesh.trimesh.area) * (self.base_res**2)
     
     def count_contact_vertices_by_voxel(
         self,
