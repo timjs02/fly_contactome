@@ -1066,7 +1066,7 @@ def fix_mesh_neuron(mesh: navis.core.MeshNeuron, fill_holes: bool = True, remove
     trimesh_mesh = mesh.trimesh
     
     if fill_holes:
-        print(f"Filled mesh {mesh.name} is {"not" if not trimesh_mesh.fill_holes() else ""} watertight")
+        print(f"Filled mesh {mesh._id} is {"not" if not trimesh_mesh.fill_holes() else ""} watertight")
 
     # removing removing NaN and Inf values + merging duplicate vertices
     fixed_mesh = trimesh_mesh.process(validate=False, merge_tex=False, merge_norm=False)

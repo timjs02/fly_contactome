@@ -2666,9 +2666,19 @@ class NeuronProcessing:
         input_path = Path(path)
         if not input_path.is_file():
             raise FileNotFoundError(f"Saved ROI hull file not found: {input_path}")
+        target_prefix = "src." if ROIHullResult.__module__.startswith("src.") else ""
+
+        class _ROIHullUnpickler(pickle.Unpickler):
+            def find_class(self, module: str, name: str):
+                if module in {"mainproc", "roi_hull"} and target_prefix:
+                    module = f"{target_prefix}{module}"
+                elif module in {"src.mainproc", "src.roi_hull"} and not target_prefix:
+                    module = module.removeprefix("src.")
+                return super().find_class(module, name)
+
         try:
             with input_path.open("rb") as handle:
-                roi_result = pickle.load(handle)
+                roi_result = _ROIHullUnpickler(handle).load()
         except Exception as exc:
             raise ValueError(
                 f"Failed to load ROI hull from {input_path}: {exc}"
