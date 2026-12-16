@@ -1104,8 +1104,7 @@ def navis_fix_mesh_dict(
 
     Args:
         mesh_dict (dict[int, navis.MeshNeuron]): A dictionary mapping body IDs to MeshNeurons.
-        flags (dict): Flags for fixing the meshes.
-            options: 
+        flags (dict): Flags for fixing the meshes. options: 
             fill_holes :        bool
                                 If True will try to fix holes in the mesh.
             remove_fragments :  False | int
@@ -1117,8 +1116,7 @@ def navis_fix_mesh_dict(
             inplace :           bool
                                 If True, will perform fixes on the input mesh. If False,
                                 will make a copy and leave the original untouched.
-        return_originals: If True, return ``(original_meshes, fixed_meshes)``.
-            The originals are snapshots taken before any in-place fixing.
+        return_originals: If True, return ``(original_meshes, fixed_meshes)``. The originals are snapshots taken before any in-place fixing.
 
     Returns:
         By default, a dictionary of fixed MeshNeurons. If ``return_originals``
