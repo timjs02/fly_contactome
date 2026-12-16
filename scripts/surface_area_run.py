@@ -1,4 +1,6 @@
+import gc
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from os import getcwd
 from pathlib import Path
@@ -119,27 +121,28 @@ def main(neuprintClass, neuron_type, base_res, roi_filter, step, analysis_type, 
 		roi_hulls[roi_name] = _ROI_HULL_CACHE[roi_name]
 	print(f"Prepared {len(roi_hulls)} ROI hulls")
 
-	for i, batch in enumerate(batches):
-		print(f"Starting batch {i} at {datetime.now().strftime('%Y-%m-%d_%Hh-%Mmin-%Ssec')}")
-		body_ids = batch["bodyId"].tolist()
+	with ThreadPoolExecutor(max_workers=4) as pool:
+		for i, batch in enumerate(batches):
+			print(f"Starting batch {i} at {datetime.now().strftime('%Y-%m-%d_%Hh-%Mmin-%Ssec')}")
+			body_ids = batch["bodyId"].tolist()
 
-		# Build mesh dictionary mapping body id to MeshNeuron object (highest level of detail)
-		body_id_mesh_dict: dict[int, navis.core.MeshNeuron] = preproc.get_mesh_dict(
-			neuprintClass, body_ids, lod=0
-		)
-		print(f"Constructed mesh map in batch {i}")
-		# Heal meshes, keeping pre-fix snapshots for fixed vs. non-fixed comparison
-		original_meshes, fixed_meshes = preproc.navis_fix_mesh_dict(
-			body_id_mesh_dict, flags=flags_var, return_originals=True
-		)
-		print(f"Constructed fixed mesh map in batch {i}")
+			# Build mesh dictionary mapping body id to MeshNeuron object (highest level of detail)
+			body_id_mesh_dict: dict[int, navis.core.MeshNeuron] = preproc.get_mesh_dict(
+				neuprintClass, body_ids, lod=0
+			)
+			print(f"Constructed mesh map in batch {i}")
+			# Heal meshes, keeping pre-fix snapshots for fixed vs. non-fixed comparison
+			original_meshes, fixed_meshes = preproc.navis_fix_mesh_dict(
+				body_id_mesh_dict, flags=flags_var, return_originals=True, parallel=True
+			)
+			print(f"Constructed fixed mesh map in batch {i}")
 
-		# Initialize worker classes and compute results for current batch
-		original_comp = mainproc.NeuronComp(neurons=original_meshes, base_res=base_res)
-		fixed_comp = mainproc.NeuronComp(neurons=fixed_meshes, base_res=base_res)
-		batch_rows = []
-		for bid in body_ids:
-			for roi_name in [None, *roi_names]:
+			# Initialize worker classes and compute results for current batch
+			original_comp = mainproc.NeuronComp(neurons=original_meshes, base_res=base_res)
+			fixed_comp = mainproc.NeuronComp(neurons=fixed_meshes, base_res=base_res)
+
+			def _process_pair(pair: tuple[int, str | None]) -> dict[str, object]:
+				bid, roi_name = pair
 				if roi_name is None:
 					nonfixed_mesh = original_meshes[bid]
 					fixed_mesh = fixed_meshes[bid]
@@ -155,7 +158,7 @@ def main(neuprintClass, neuron_type, base_res, roi_filter, step, analysis_type, 
 					nonfixed_area = mesh_surface_area_nm2(nonfixed_mesh, base_res)
 					fixed_area = mesh_surface_area_nm2(fixed_mesh, base_res)
 
-				shared_fields = {
+				return {
 					"bodyId": bid,
 					"neuron_type": neuron_type,
 					"roi": roi_name,
@@ -163,22 +166,16 @@ def main(neuprintClass, neuron_type, base_res, roi_filter, step, analysis_type, 
 						nonfixed_mesh, fixed_mesh, nonfixed_area, fixed_area
 					),
 				}
-				batch_rows.append(
-					{
-						**shared_fields,
-						"is_fixed": False,
-						"surface_area_nm2": nonfixed_area,
-					}
-				)
-				batch_rows.append(
-					{
-						**shared_fields,
-						"is_fixed": True,
-						"surface_area_nm2": fixed_area,
-					}
-				)
-		all_rows.extend(batch_rows)
-		print(f"Computed {len(batch_rows)} results in batch {i}")
+
+			pairs = [(bid, roi_name) for bid in body_ids for roi_name in [None, *roi_names]]
+			batch_rows = list(pool.map(_process_pair, pairs))
+
+			all_rows.extend(batch_rows)
+			print(f"Computed {len(batch_rows)} results in batch {i}")
+
+			# Free batch objects explicitly to prevent memory buildup
+			del body_id_mesh_dict, original_meshes, fixed_meshes, original_comp, fixed_comp, batch_rows, pairs
+			gc.collect()
 
 	meta = postproc.add_metadata(
 		{"units": "nm2", "analysis_type": analysis_type, "dataset": "male-cns:v1.0", "source": "fly_contactome", "fetching_batch_step": step, "neuron_type": neuron_type, "mesh_healing_flags": flags_var, "base_res": base_res, "rois_analyzed": roi_names, "roi_filter": roi_filter},
