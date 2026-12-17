@@ -184,7 +184,7 @@ def main(neuprintClass, neuron_type, base_res, roi_filter, step, analysis_type, 
 	return postproc.export_to_csv(
 		all_rows,
 		export_dir=RESULTS_PATH,
-		filename=f"surface-area_healed-meshes_{neuron_type}.csv",
+		filename=f"surface-area_fixed-nonfixed_meshes_{neuron_type}.csv",
 		metadata=meta,
 	)
 
@@ -192,11 +192,11 @@ if __name__== "__main__":
     c = preproc.get_neuprint_client(tok_path=str(TOKEN_PATH))
     flags_var={"fill_holes": True, "remove_fragments": 5, "inplace": True}
     # types_to_analyze = [
-    #     "Mi1", "Mi2", "Mi4", "Mi9", "Mi10", "Mi13", "Mi14",
+    #     "Mi2", "Mi4", "Mi9", "Mi10", "Mi13", "Mi14",
     #     "Mi15", "Mi16", "Mi17", "Mi18", "Mi19", "Mi20",
     # ]
     types_to_analyze = [
-		"Mi1", "Mi4", "Mi9"
+		"Mi4", "Mi9"
 	]
     roi_filter = ["ME", "layer"]
     analysis_type = "surface area comparison on nonfixed vs fixed neuron meshes clipped to no roi and to multiple rois per neuron"

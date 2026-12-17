@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "units": "nm2",
+    "analysis_type": "surface area comparison on nonfixed vs fixed neuron meshes clipped to no roi and to multiple rois per neuron",
+    "dataset": "male-cns:v1.0",
+    "source": "fly_contactome",
+    "fetching_batch_step": 5,
+    "neuron_type": "Mi1",
+    "mesh_healing_flags": {
+      "fill_holes": true,
+      "remove_fragments": 5,
+      "inplace": true
+    },
+    "base_res": 8,
+    "rois_analyzed": [
+      "ME_L_layer_01",
+      "ME_L_layer_02",
+      "ME_L_layer_03",
+      "ME_L_layer_04",
+      "ME_L_layer_05",
+      "ME_L_layer_06",
+      "ME_L_layer_07",
+      "ME_L_layer_08",
+      "ME_L_layer_09",
+      "ME_L_layer_10",
+      "ME_R_layer_01",
+      "ME_R_layer_02",
+      "ME_R_layer_03",
+      "ME_R_layer_04",
+      "ME_R_layer_05",
+      "ME_R_layer_06",
+      "ME_R_layer_07",
+      "ME_R_layer_08",
+      "ME_R_layer_09",
+      "ME_R_layer_10"
+    ],
+    "roi_filter": [
+      "ME",
+      "layer"
+    ]
+  },
+  "results_output_path": "/mnt/hdd/Projects/Uni/hiesinger_lab/fly_contactome/data/results/surface_area_runs/surface-area_healed-meshes_Mi1_20261217_054822.csv"
+}
