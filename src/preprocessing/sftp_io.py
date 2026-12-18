@@ -164,11 +164,11 @@ async def fetch_via_sftp(
         Connection or transfer errors from AsyncSSH propagate to the caller.
     """
     if not isinstance(paths, list):
-        raise TypeError("paths must be a list of pathlib.Path objects")
+        raise TypeError("paths must be a list of str or pathlib.Path entries")
     for p in paths:
-        if not isinstance(p, str):
+        if not isinstance(p, (str, Path)):
             raise TypeError(
-                f"paths entries must be pathlib.Path objects; got {type(p).__name__}"
+                f"paths entries must be str or pathlib.Path objects; got {type(p).__name__}"
             )
 
     # Normalize the local destination and prepare the result mapping.
@@ -208,4 +208,13 @@ async def fetch_via_sftp(
             )
 
     # Return the paths only after all requested files have downloaded.
+    # AsyncSSH only reports individual files to the progress handler, so add
+    # each requested top-level path with its mirrored local destination here;
+    # nested files are already recorded, and directories that were not
+    # transferred materialize no entry.
+    for requested in paths:
+        local_dest = local_root_path / Path(requested).name
+        if local_dest.exists():
+            downloads[str(requested)] = str(local_dest)
+
     return downloads
