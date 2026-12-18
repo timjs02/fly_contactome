@@ -378,7 +378,7 @@ class NeuronComp(NeuronProcessing):
         near_area = 0.0
         total_area = 0.0
         for samples, area_weights in NeuronComp._sample_triangle_surface(source):
-            distances = target.distance(samples, signed=False, threads=False)
+            distances = target.distance(samples, signed=False, threads=True)
             if not np.isfinite(distances).all():
                 raise ValueError("Surface proximity query returned non-finite distances")
             minimum_distance = min(minimum_distance, float(distances.min()))
