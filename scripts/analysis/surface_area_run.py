@@ -18,7 +18,9 @@ for p in (PROJ_ROOT, SRC_DIR):
 TOKEN_PATH = PROJ_ROOT / "token.txt" # path to file containing neuprint token 
 RESULTS_PATH = PROJ_ROOT / "data/results/surface_area_runs" # path to directory that should store results 
 
-from src import preproc, postproc, mainproc
+from src.mainprocessing.contact import neuron_comp
+from src.postprocessing.reporting import export
+from src.preprocessing import mesh_repair, neuprint_io
 
 
 def batch_in_increments(c, neuron_type, step):
@@ -47,17 +49,17 @@ def main(neuprintClass, neuron_type, step):
 		body_ids = batch["bodyId"].tolist()
 
 		# Build mesh dictionary mapping body id to MeshNeuron object (highest level of detail)
-		body_id_mesh_dict: dict[int, navis.core.MeshNeuron] = preproc.get_mesh_dict(
+		body_id_mesh_dict: dict[int, navis.core.MeshNeuron] = neuprint_io.get_mesh_dict(
 			neuprintClass, body_ids, lod=0
 		)
 
 		# Heal meshes and compare results to original meshes to ensure no significant changes in surface area
-		body_id_mesh_dict = preproc.navis_fix_mesh_dict(body_id_mesh_dict, flags=flags_var)
+		body_id_mesh_dict = mesh_repair.navis_fix_mesh_dict(body_id_mesh_dict, flags=flags_var)
 
 		print(f"Constructed mesh map in batch {i}")
 
 		# Initialize worker class and compute results for current batch
-		worker_class = mainproc.NeuronComp(body_id_mesh_dict)
+		worker_class = neuron_comp.NeuronComp(body_id_mesh_dict)
 		batch_rows = [
 			{
 				"bodyId": bid,
@@ -69,12 +71,12 @@ def main(neuprintClass, neuron_type, step):
 		all_rows.extend(batch_rows)
 		print(f"Computed {len(batch_rows)} results in batch {i}")
 
-	meta = postproc.add_metadata(
+	meta = export.add_metadata(
 		unit="nm2",
 		other_meta={"dataset": "male-cns:v1.0", "source": "fly_contactome", "fetching_batch_step": step, "neuron_type": neuron_type, "mesh_healing_flags": flags_var},
 	)
 
-	return postproc.export_to_csv(
+	return export.export_to_csv(
 		all_rows,
 		export_dir=RESULTS_PATH,
 		filename=f"surface-area_healed-meshes_{neuron_type}.csv",
@@ -82,7 +84,7 @@ def main(neuprintClass, neuron_type, step):
 	)
 
 if __name__== "__main__":
-    c = preproc.get_neuprint_client(tok_path=str(TOKEN_PATH))
+    c = neuprint_io.get_neuprint_client(tok_path=str(TOKEN_PATH))
     r0 = main(neuprintClass=c, neuron_type="Mi1", step=5)
     r = main(neuprintClass=c, neuron_type="Mi4", step=5)
     r1 = main(neuprintClass=c, neuron_type="Mi9", step=5)

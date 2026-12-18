@@ -205,3 +205,4 @@ xarray==2026.9.0
 zope.event==6.2
 zope.interface==8.7
 zstandard==0.25.0
+rtree

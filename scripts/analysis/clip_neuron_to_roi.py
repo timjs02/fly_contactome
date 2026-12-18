@@ -30,8 +30,8 @@ import plotly.graph_objects as go
 import trimesh
 from navis.interfaces.neuprint import fetch_mesh_neuron
 
-from mainproc import NeuronProcessing, ROIHullResult
-from preproc import get_neuprint_client
+from mainprocessing.anatomy.roi import NeuronProcessing, ROIHullResult
+from preprocessing.neuprint_io import get_neuprint_client
 
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
