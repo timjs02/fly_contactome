@@ -8,7 +8,7 @@ SOURCE_DIR = Path(__file__).resolve().parents[2] / "src"
 if str(SOURCE_DIR) not in sys.path:
     sys.path.insert(0, str(SOURCE_DIR))
 
-import preproc
+from preprocessing import neuprint_io as preproc
 
 
 class _FakeClient:

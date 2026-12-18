@@ -10,7 +10,7 @@ CONTACTOME_DIR = Path(__file__).resolve().parents[1]
 if str(CONTACTOME_DIR) not in sys.path:
     sys.path.insert(0, str(CONTACTOME_DIR))
 
-from preproc import fetch_mesh_via_sftp, fetch_via_sftp
+from preprocessing.sftp_io import fetch_mesh_via_sftp, fetch_via_sftp
 
 
 class PasswordAuthServer(asyncssh.SSHServer):

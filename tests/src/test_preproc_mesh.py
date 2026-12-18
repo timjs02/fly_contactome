@@ -12,7 +12,7 @@ if str(CONTACTOME_DIR) not in sys.path:
     sys.path.insert(0, str(CONTACTOME_DIR))
 
 import preprocessing.mesh_repair as mesh_repair
-from preproc import navis_fix_mesh_dict
+from preprocessing.mesh_repair import navis_fix_mesh_dict
 
 
 def _disconnected_mesh_neuron() -> navis.MeshNeuron:

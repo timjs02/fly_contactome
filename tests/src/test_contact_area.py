@@ -9,8 +9,9 @@ SRC_DIRECTORY = PROJECT_ROOT / "src"
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-from mainproc import NeuronComp, NeuronProcessing
-from preproc import load_obj_mesh
+from mainprocessing.anatomy.roi import NeuronProcessing
+from mainprocessing.contact.neuron_comp import NeuronComp
+from preprocessing.mesh_io import load_obj_mesh
 
 
 def test_adjacent_vertex_indices_match_adjacent_vertex_coordinates():

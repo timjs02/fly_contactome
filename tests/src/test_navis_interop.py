@@ -11,8 +11,8 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
-from mainproc import NeuronComp
-from preproc import (
+from mainprocessing.contact.neuron_comp import NeuronComp
+from preprocessing.mesh_io import (
     get_all_mesh_paths,
     load_mesh_neuron,
     load_obj_mesh,

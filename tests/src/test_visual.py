@@ -20,13 +20,13 @@ if str(CONTACTOME_DIR) not in sys.path:
 # The visualization tests cover the coordinate system, voxel overlays, and the
 # rendered geometric output. They act as a safety check that the plotting code
 # preserves the same spatial semantics as the contact analysis itself.
-from postproc import (
-    export_voxel_counts,
-    plot_3d_points,
+from postprocessing.reporting.export import export_voxel_counts
+from postprocessing.viz.interactive import (
     plot_3d_points_interactive,
     visualize_contact_results,
 )
-from mainproc import NeuronComp
+from postprocessing.viz.static import plot_3d_points
+from mainprocessing.contact.neuron_comp import NeuronComp
 
 
 def test_visualization_uses_neuroncomp_exclusive_threshold(tmp_path):

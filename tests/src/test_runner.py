@@ -14,8 +14,9 @@ if str(SRC_DIRECTORY) not in sys.path:
 # They ensure default thresholds, output directories, and visualization options
 # stay stable as the scientific pipeline evolves.
 from config import DataConfig, RunConfig
-from mainproc import NeuronComp
-from preproc import get_all_mesh_paths, parse_runner_config
+from mainprocessing.contact.neuron_comp import NeuronComp
+from preprocessing.cli import parse_runner_config
+from preprocessing.mesh_io import get_all_mesh_paths
 import runner
 from runner import main, run_analysis
 
