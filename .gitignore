@@ -23,3 +23,7 @@ data/results/**/*.htm
 /.trunk/*
 !/.trunk/trunk.yaml
 /data/results/roi_hulls/
+# Local environment secrets
+.env
+.env.*
+!.env.example
