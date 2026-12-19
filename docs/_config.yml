@@ -1,6 +1,10 @@
-title: Fly Contactome
-description: Technical documentation for fly neuron mesh contact, anatomy, and bush analyses.
+title: Fly Contactome Documentation
+description: Documentation for fly neuron mesh contact, anatomy, and bush analyses.
+baseurl: "/fly_contactome"
+url: "https://timjs02.github.io"
+
 theme: jekyll-theme-cayman
+
 markdown: kramdown
 kramdown:
   input: GFM

@@ -22,8 +22,8 @@ pipeline.
     `detection.py`), and `contact/` (`neuron_comp.py`).
   - `postprocessing/` - stage package split by area: `reporting/` (`export.py`,
     `document.py`) and `viz/` (`static.py`, `interactive.py`, `navis_view.py`).
-  - `simple_api.py` - minimalist one-line helpers (`YOUR_TOKEN`,
-    `get_total_surface`, `get_contact_area`, `get_relative_contact`,
+  - `simple_api.py` - minimalist one-line helpers (`get_total_surface`,
+    `get_contact_area`, `get_relative_contact`,
     `get_surface_in_roi`) that hide client creation, mesh download, and
     geometry behind single calls.
   - `runner.py` - minimal command-line sweep: it loads OBJ meshes from one or
@@ -86,7 +86,7 @@ Each run writes one timestamped `all_contacting_pairs` CSV (plus its
 - Do not overwrite source meshes, annotations, credentials, or existing run
   artifacts. Add new generated output only under a configured run/output
   location.
-- `token.txt` and other neuPrint credentials are local private inputs. Never
+- `.env` and other neuPrint credentials are local private inputs. Never
   commit or log credentials, server configuration, or API tokens.
 - Live neuPrint/SFTP behavior must not make ordinary unit tests nondeterministic.
   Keep external-service coverage opt-in or clearly isolated.

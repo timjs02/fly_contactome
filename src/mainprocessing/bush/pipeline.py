@@ -51,11 +51,10 @@ def dm4_bush_pipeline(
             raise RuntimeError(f"Expected working directory to be 'src', got: {cwd}")
         proj_root = cwd.parent
 
-    token_path = proj_root / "token.txt"
     results_path = proj_root / "data/results"
 
     if client is None:
-        client = preproc.get_neuprint_client(tok_path=str(token_path))
+        client = preproc.get_neuprint_client()
 
     if analysis_criteria is None:
         analysis_criteria = [

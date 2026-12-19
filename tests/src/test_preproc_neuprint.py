@@ -44,3 +44,33 @@ def test_fetch_body_ids_by_type_raises_when_query_returns_no_ids():
 
     with pytest.raises(ValueError, match="No body IDs found"):
         preproc.fetch_body_ids_by_type(client, "L3")
+
+
+def test_get_neuprint_token_reads_and_strips_environment(monkeypatch):
+    monkeypatch.setattr(preproc, "load_dotenv", lambda *args, **kwargs: None)
+    monkeypatch.setenv("NEUPRINT_API_KEY", "  dummy-token-for-offline-test  ")
+
+    assert preproc.get_neuprint_token() == "dummy-token-for-offline-test"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "",
+        "   ",
+        "PASTE_YOUR_NEUPRINT_API_KEY_HERE",
+        "PASTE YOUR NEUPRINT API KEY HERE",
+    ],
+)
+def test_get_neuprint_token_rejects_missing_empty_and_placeholder_values(
+    monkeypatch, value
+):
+    monkeypatch.setattr(preproc, "load_dotenv", lambda *args, **kwargs: None)
+    if value is None:
+        monkeypatch.delenv("NEUPRINT_API_KEY", raising=False)
+    else:
+        monkeypatch.setenv("NEUPRINT_API_KEY", value)
+
+    with pytest.raises(ValueError, match=r"\.env\.example"):
+        preproc.get_neuprint_token()

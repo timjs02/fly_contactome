@@ -90,7 +90,7 @@ Use face-aware meshes for surface-area, triangle-patch, and sampled-surface-prox
 
 `src/simple_api.py` hides client creation, mesh download, optional repair, and geometry behind functions such as `get_total_surface`, `get_contact_area`, `get_relative_contact`, `get_surface_in_roi`, and `plot_contact`. It caches the client and downloaded meshes until `reset_cache()` is called.
 
-Set `simple_api.YOUR_TOKEN` at runtime, preferably from an environment variable, rather than writing a token into a notebook or source file.
+Copy `.env.example` to `.env` in the repository root and set `NEUPRINT_API_KEY`; the shared helper loads it from `.env` or the process environment rather than writing a token into a notebook or source file.
 
 ### 4. Exploratory scripts and notebooks
 

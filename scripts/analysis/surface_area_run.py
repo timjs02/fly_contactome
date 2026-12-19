@@ -17,7 +17,6 @@ for p in (PROJ_ROOT, SRC_DIR):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-TOKEN_PATH = PROJ_ROOT / "token.txt" # path to file containing neuprint token 
 RESULTS_PATH = PROJ_ROOT / "data/results/surface_area_runs" # path to directory that should store results 
 ROI_HULLS_PATH = PROJ_ROOT / "data/results/roi_hulls" # path to directory containing local ROI hull pickles
 
@@ -193,7 +192,7 @@ def main(neuprintClass, neuron_type, base_res, roi_filter, step, analysis_type, 
 	)
 
 if __name__== "__main__":
-    c = preproc.get_neuprint_client(tok_path=str(TOKEN_PATH))
+    c = preproc.get_neuprint_client()
     flags_var={"fill_holes": True, "remove_fragments": 5, "inplace": True}
     # types_to_analyze = [
     #     "Mi2", "Mi4", "Mi9", "Mi10", "Mi13", "Mi14",

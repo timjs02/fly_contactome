@@ -1,11 +1,11 @@
 """One-line helpers for the most common fly-contactome queries.
 
 Each function hides the whole pipeline (neuPrint connection, mesh download,
-optional repair, and the geometry itself) behind a single call. Set
-``YOUR_TOKEN`` once, then ask direct questions:
+optional repair, and the geometry itself) behind a single call. The shared
+neuPrint helper loads ``NEUPRINT_API_KEY`` from the repository-root ``.env``
+file or the process environment, then asks direct questions:
 
     import simple_api
-    simple_api.YOUR_TOKEN = "paste your token here"  # the token you need to access the neuprint server
     simple_api.get_total_surface(17299)
     simple_api.get_contact_area(61997, 117461)
     simple_api.get_surface_in_roi(17299, "ME_R_layer_03")
@@ -21,8 +21,6 @@ from navis.interfaces.neuprint import Client
 from mainprocessing.contact.neuron_comp import NeuronComp
 from postprocessing.viz import navis_view
 from preprocessing import mesh_repair, neuprint_io
-
-YOUR_TOKEN = "paste your token here"  # the token you need to access the neuprint server
 
 NEUPRINT_SERVER = "https://neuprint.janelia.org"
 DATASET = "male-cns:v1.0"
@@ -54,17 +52,8 @@ def reset_cache() -> None:
 def _get_client() -> Client:
     global _client
     if _client is None:
-        token = YOUR_TOKEN
-        if (
-            not isinstance(token, str)
-            or not token.strip()
-            or "paste your token here" in token
-        ):
-            raise ValueError(
-                "Set simple_api.YOUR_TOKEN to your neuprint API token "
-                "before calling this function."
-            )
-        _client = Client(NEUPRINT_SERVER, dataset=DATASET, token=token.strip())
+        token = neuprint_io.get_neuprint_token()
+        _client = Client(NEUPRINT_SERVER, dataset=DATASET, token=token)
     return _client
 
 
