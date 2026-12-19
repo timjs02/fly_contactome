@@ -1,0 +1,6 @@
+title: Fly Contactome
+description: Technical documentation for fly neuron mesh contact, anatomy, and bush analyses.
+theme: jekyll-theme-cayman
+markdown: kramdown
+kramdown:
+  input: GFM
