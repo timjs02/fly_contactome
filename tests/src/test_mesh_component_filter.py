@@ -12,7 +12,7 @@ SRC_DIRECTORY = PROJECT_ROOT / "src"
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-from mainproc import (
+from mainprocessing.bush.geometry import (
     VerticalBushBoundary,
     heal_bush_mesh,
     split_bush_mesh_components,

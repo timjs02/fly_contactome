@@ -14,16 +14,22 @@ pipeline.
 - `src/` - current Python application modules:
   - `config.py` - validated `DataConfig`, `RunConfig`, and
     `VisualizationConfig` values.
-  - `preproc.py` - argument parsing, local OBJ loading, mesh preloading,
-    KD-trees, bounding boxes, neuPrint/neuPrint fetch helpers, and navis
-    interoperability.
-  - `mainproc.py` - geometry and contact algorithms, neuron-pair comparisons,
-    bush/component/spline analysis, and mesh-processing classes.
-  - `postproc.py` - CSV exports, comparisons, Markdown run reports, voxel
-    plots, and static or interactive contact visualizations.
-  - `runner.py` - repeatable command-line run orchestration. It creates
-    timestamped run directories, prunes pairs by AABB overlap, runs threshold
-    and voxel sweeps, and writes reports/artifacts.
+  - `preprocessing/` - stage package split by area: `cli.py` (argument parsing),
+    `datasets.py`, `neuprint_io.py`, `sftp_io.py`, `mesh_io.py` (OBJ loading,
+    preloading, KD-trees, bounding boxes), and `mesh_repair.py`.
+  - `mainprocessing/` - stage package split by area: `bush/` (`geometry.py`,
+    `splines.py`, `analysis.py`, `pipeline.py`), `anatomy/` (`roi.py`,
+    `detection.py`), and `contact/` (`neuron_comp.py`).
+  - `postprocessing/` - stage package split by area: `reporting/` (`export.py`,
+    `document.py`) and `viz/` (`static.py`, `interactive.py`, `navis_view.py`).
+  - `simple_api.py` - minimalist one-line helpers (`YOUR_TOKEN`,
+    `get_total_surface`, `get_contact_area`, `get_relative_contact`,
+    `get_surface_in_roi`) that hide client creation, mesh download, and
+    geometry behind single calls.
+  - `runner.py` - minimal command-line sweep: it loads OBJ meshes from one or
+    two directories, compares every bounding-box-overlapping pair at the
+    requested thresholds, and writes one timestamped CSV under the output
+    directory.
   - `__init__.py` - package marker.
   - `testing.py` - profiling helper, not the pytest suite.
 - `scripts/` - notebooks and a navis bridge note. The contact, Dm4, bush, and
@@ -57,23 +63,15 @@ python -m pytest tests/ -v
 python src/runner.py --help
 python src/runner.py --mesh-dir-a <DIR_A> --mesh-dir-b <DIR_B> \
   --thresholds-nm 25 50 100 --voxel-sizes-nm 200 400
-python src/runner.py --mode visualize \
-  --results-csv <all_contacting_pairs.csv> \
-  --mesh-dir-a <DIR_A> --mesh-dir-b <DIR_B> --top-by-area 10
-python src/runner.py --mode analyze-and-visualize \
-  --mesh-dir-a <DIR_A> --mesh-dir-b <DIR_B>
+python src/runner.py --mesh-dir-a <DIR_A> --thresholds-nm 50
 ```
 
-The runner supports within-directory comparisons and cross-directory
-comparisons. A within-directory run compares unique mesh pairs; a
-cross-directory run compares the Cartesian product. Candidate pairs are first
-pruned using native-coordinate axis-aligned bounding boxes.
+Omitting `--mesh-dir-b` compares unique pairs within cohort A; providing it
+compares the cross-directory product. Candidate pairs are first pruned using
+native-coordinate axis-aligned bounding boxes.
 
-The runner uses a thread pool for geometry work, but mesh loading/preloading
-and configuration remain outside the worker pair loop. An analysis run writes
-a unique `run_<timestamp>` directory beneath `data/results/` (or another
-configured output root) containing CSV summaries, a Markdown report, and
-optional visualizations.
+Each run writes one timestamped `all_contacting_pairs` CSV (plus its
+`.meta.json`) beneath `data/results/` (or another configured output root).
 
 ## Scientific and data conventions
 

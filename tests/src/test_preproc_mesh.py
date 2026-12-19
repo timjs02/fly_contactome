@@ -11,8 +11,8 @@ CONTACTOME_DIR = Path(__file__).resolve().parents[1]
 if str(CONTACTOME_DIR) not in sys.path:
     sys.path.insert(0, str(CONTACTOME_DIR))
 
-import preproc
-from preproc import navis_fix_mesh_dict
+import preprocessing.mesh_repair as mesh_repair
+from preprocessing.mesh_repair import navis_fix_mesh_dict
 
 
 def _disconnected_mesh_neuron() -> navis.MeshNeuron:
@@ -124,7 +124,7 @@ def test_navis_fix_mesh_dict_does_not_suppress_runtime_warnings(
         warnings.warn("zero-volume geometry", RuntimeWarning)
         return mesh
 
-    monkeypatch.setattr(preproc, "fix_mesh_neuron", fake_fix_mesh_neuron)
+    monkeypatch.setattr(mesh_repair, "fix_mesh_neuron", fake_fix_mesh_neuron)
 
     with pytest.warns(RuntimeWarning, match="zero-volume geometry"):
         fixed = navis_fix_mesh_dict(
@@ -153,7 +153,7 @@ def test_navis_fix_mesh_dict_raises_for_failed_body_and_preserves_cause(
             raise ValueError("invalid mesh")
         return mesh
 
-    monkeypatch.setattr(preproc, "fix_mesh_neuron", fake_fix_mesh_neuron)
+    monkeypatch.setattr(mesh_repair, "fix_mesh_neuron", fake_fix_mesh_neuron)
 
     with pytest.raises(RuntimeError, match="body ID 202") as exc_info:
         navis_fix_mesh_dict(

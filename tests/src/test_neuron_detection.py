@@ -11,8 +11,11 @@ SRC_DIRECTORY = REPOSITORY_ROOT / "src"
 if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
-import mainproc
-from mainproc import NeuronComp, NeuronDetection
+import navis.interfaces.neuprint as neu
+from navis.interfaces.neuprint import Client
+from mainprocessing.anatomy.detection import NeuronDetection
+from mainprocessing.contact.neuron_comp import NeuronComp
+from preprocessing import neuprint_io as preproc
 
 
 def _mesh(body_id: int, z: float):
@@ -27,7 +30,7 @@ def _mesh(body_id: int, z: float):
     return NeuronComp.wrap_mesh_as_neuron(body_id, vertices, faces)
 
 
-class _Client(mainproc.Client):
+class _Client(Client):
     def __init__(self) -> None:
         pass
 
@@ -65,8 +68,8 @@ def _configure_online_mocks(monkeypatch, candidate_ids, meshes):
         assert with_synapses is False
         return SimpleNamespace(neurons=meshes)
 
-    monkeypatch.setattr(mainproc.neu, "fetch_neurons", fetch_neurons)
-    monkeypatch.setattr(mainproc.preproc, "fetch_mesh_via_neuprint", fetch_meshes)
+    monkeypatch.setattr(neu, "fetch_neurons", fetch_neurons)
+    monkeypatch.setattr(preproc, "fetch_mesh_via_neuprint", fetch_meshes)
     return captured
 
 
@@ -173,10 +176,10 @@ def test_preproc_mesh_fetcher_can_skip_synapses(monkeypatch):
         )
         return expected_meshes
 
-    monkeypatch.setattr(mainproc.preproc, "fetch_mesh_neuron", fetch_mesh_neuron)
+    monkeypatch.setattr(preproc, "fetch_mesh_neuron", fetch_mesh_neuron)
     client = _Client()
 
-    result = mainproc.preproc.fetch_mesh_via_neuprint(
+    result = preproc.fetch_mesh_via_neuprint(
         client,
         [42],
         lod=1,

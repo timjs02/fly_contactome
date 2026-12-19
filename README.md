@@ -10,15 +10,19 @@ The project compares neuron mesh geometry to find nearby surface vertices, quant
 
 ## Getting set up
 
+Project tested with python version 3.13.2, later versions may be compatible. Python 2 is not recommended.
+
 Install the Python dependencies:
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-Open one of the notebooks under [`scripts/`](scripts/) in your notebook environment. The contact example uses neuPrint data; local mesh loading and in-memory analysis helpers are available in `src/preproc.py` and `src/mainproc.py`.
+## Getting started
 
-Put a file "token.txt" in your repository root folder containing the neuprint API access token for online neuPrint interactions, e.g. fetching meshes.
+Open one of the notebooks under [`scripts/simple/`](scripts/simple/) in your notebook environment. The contact example uses neuPrint data; local mesh loading and in-memory analysis helpers are available in `src/preprocessing/` and `src/mainprocessing/`, and one-line access to the most common queries is available in `src/simple_api.py`.
+
+In the simple scripts, put your token into the simple_api variable. In the other scripts, put a file "token.txt" in your repository root folder containing the neuprint API access token for online neuPrint interactions, e.g. fetching meshes.
 
 Analysis thresholds and reported contact areas are expressed in nanometres and square nanometres, respectively. Mesh coordinates remain in their dataset-native units and are converted using the configured nanometres-per-native-unit scale.
 
@@ -27,7 +31,6 @@ Analysis thresholds and reported contact areas are expressed in nanometres and s
 | Example                                                                           | What it shows                                                                                                                                         |
 | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`scripts/example_contact.ipynb`](scripts/example_contact.ipynb)                 | A two-neuron contact comparison: fetches meshes for body IDs `61997` and `117461`, calculates contact metrics, then visualizes adjacent vertices. |
-| [`scripts/dm4_analysis_pipeline.ipynb`](scripts/example_bu)                      | An exploratory Dm4 analysis, including local and neuPrint mesh sources and comparisons with other neuron types.                                       |
 | [`scripts/example_bushy_detection.ipynb`](scripts/example_bushy_detection.ipynb) | Experimental bush detection and spline-based analysis using mesh geometry and medulla column data.                                                    |
 
 Important to note, these examples connect to neuPrint and needs access credentials (in token.txt) configured locally. Keep credentials private; never commit them.
@@ -42,38 +45,42 @@ The contact example `example_contact.ipynb` uses three settings:
 | Voxel side length  |             **200 nm** | Grid resolution used by the shared-voxel contact score.  |
 | Coordinate scale   | **8 nm / native unit** | Conversion from mesh coordinates to physical distance.   |
 
-For a neuron pair, the analysis can count shared occupied voxels and estimate contact-patch area on each mesh from its selected vertices. The pair area is the smaller of those two estimates. The example notebook also displays the selected contact vertices on the neuron meshes.
+For a neuron pair, `NeuronComp.compare_pair_in_memory` computes any subset of
+the analysis criteria below (passed as its `analysis_criteria` list):
 
-For an alternate, sampling-based surface-proximity estimate, request the
-`sampled_surface_proximity` analysis criterion. It samples each triangle at its
-vertices, edge midpoints, and centroid, then measures each sample's closest
-distance to the other mesh's triangles. The returned near-area values are
-area-weighted estimates, not exact patch areas; the method supports open meshes
-and does not directly imply biological contact.
-
-`NeuronDetection.find_nearby_neurons` provides an ROI-scoped nearest-neuron
-search. It finds the source neuron's intersected ROIs, queries neurons in any
-of those ROIs, and ranks their fetched meshes by exact FCL triangle-surface
-distance. `threshold_nm` is optional; when supplied, it is an inclusive
-maximum distance. Standard neuPrint neuron queries do not expose per-neuron
-mesh bounding boxes, so the search computes AABBs from fetched mesh vertices.
-Candidates are fetched in batches; local bounds prune FCL calculations, not
-network transfers, so searching without a distance cutoff can be data-intensive.
-
-```python
-detector = mainproc.NeuronDetection(client, base_res=8.0)
-ranked_neighbors = detector.find_nearby_neurons(bodyId=12345, threshold_nm=500)
-```
+| Criterion                    | What it measures                                                                                                     |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `total_area_nm`              | Total mesh surface area of each neuron, in nm².                                                                       |
+| `shared_voxel_score`         | Shared-voxel contact proxy: bins nearby vertices into cubes of side `voxel_size_nm` and scores cubes shared by both meshes. Unitless, not an area. |
+| `min_vertex_span_area`       | Approximate contact-patch area on each mesh, estimated from the spacing of the selected contact vertices, in nm². The pair value is the smaller of the two estimates. Assumes locally uniform vertex spacing. |
+| `min_vertex_span_area_frac`  | `min_vertex_span_area` divided by each neuron's total surface area (dimensionless). Requires watertight meshes.       |
+| `min_frac_adj_verts`         | Fraction of each neuron's vertices lying within `threshold_nm` of the other neuron; the smaller of the two directions. |
+| `combined_frac_adj_verts`    | Fraction of contact vertices over all vertices of both neurons combined (one number per pair).                        |
+| `sampled_surface_proximity`  | Sampling-based near-surface area: samples each triangle at its vertices, edge midpoints, and centroid and measures each sample's distance to the other mesh, in nm². Area-weighted estimates, not exact patch areas; supports open meshes and does not directly imply biological contact. |
+| `mesh_density`               | Mesh density (vertices per surface area) of each neuron. Requires watertight meshes.                                  |
+| `save_adj_vertices`          | Returns the coordinates of the selected contact vertices on each mesh, used for visualization.                        |
 
 ## Code map
 
-- [`src/`](src/.) main application source code
-  - [`src/preproc.py`](src/preproc.py) loads and prepares mesh and dataset inputs.
-  - [`src/mainproc.py`](src/mainproc.py) contains the geometry and neuron-pair analysis methods.
-  - [`src/postproc.py`](src/postproc.py) exports tabular summaries and creates visualizations and reports.
+- [`src/`](src/.) main application source code, organized into stage packages:
+  - [`src/preprocessing/`](src/preprocessing/) loads and prepares mesh and dataset inputs:
+    - [`cli.py`](src/preprocessing/cli.py) runner argument parsing helpers.
+    - [`datasets.py`](src/preprocessing/datasets.py) loads datasets and fetches medulla column pin positions.
+    - [`mesh_io.py`](src/preprocessing/mesh_io.py) loads OBJ meshes and preloads neurons, bounds, and KD-trees.
+    - [`mesh_repair.py`](src/preprocessing/mesh_repair.py) heals meshes by filling holes and removing small fragments.
+    - [`neuprint_io.py`](src/preprocessing/neuprint_io.py) creates the neuPrint client, queries body IDs, and fetches meshes.
+    - [`sftp_io.py`](src/preprocessing/sftp_io.py) downloads meshes over password-authenticated SSH/SFTP.
+  - [`src/mainprocessing/`](src/mainprocessing/) contains the geometry and neuron-pair analysis methods:
+    - [`bush/`](src/mainprocessing/bush/) Dm4 bush analysis: [`geometry.py`](src/mainprocessing/bush/geometry.py) (bush mesh splitting, healing, PCA cutoffs), [`splines.py`](src/mainprocessing/bush/splines.py) (spline fitting and soma/CBF stripping), [`analysis.py`](src/mainprocessing/bush/analysis.py) (bushes-among-trees and aliasing results), and [`pipeline.py`](src/mainprocessing/bush/pipeline.py) (the `dm4_bush_pipeline` entry point).
+    - [`anatomy/`](src/mainprocessing/anatomy/) ROI-scoped anatomy: [`roi.py`](src/mainprocessing/anatomy/roi.py) (concave-hull ROI operations and `NeuronProcessing`) and [`detection.py`](src/mainprocessing/anatomy/detection.py) (`NeuronDetection`).
+    - [`contact/`](src/mainprocessing/contact/) neuron-pair contact metrics: [`neuron_comp.py`](src/mainprocessing/contact/neuron_comp.py) defines `NeuronComp`.
+  - [`src/postprocessing/`](src/postprocessing/) exports tabular summaries and creates visualizations and reports:
+    - [`reporting/`](src/postprocessing/reporting/) results output: [`export.py`](src/postprocessing/reporting/export.py) (CSV/JSON exports with metadata) and [`document.py`](src/postprocessing/reporting/document.py) (comparison reports and Markdown run documents).
+    - [`viz/`](src/postprocessing/viz/) visualizations: [`static.py`](src/postprocessing/viz/static.py) (static Matplotlib 3D plots), [`interactive.py`](src/postprocessing/viz/interactive.py) (interactive Plotly contact visualizations), and [`navis_view.py`](src/postprocessing/viz/navis_view.py) (navis-based mesh views).
+  - [`src/simple_api.py`](src/simple_api.py) provides one-line helpers (`get_total_surface`, `get_contact_area`, `get_relative_contact`, `get_surface_in_roi`, `plot_contact`) that hide client creation, mesh download, and geometry behind single calls; set `simple_api.YOUR_TOKEN` first.
   - [`src/config.py`](src/config.py) defines the data, analysis, and visualization configuration objects.
 - [`scripts/`](scripts/.) deployment scripts and database helper scripts
 - [`data/`](data/.) analysis results and data such as mesh files used as input
+  - [`data/assets/`](assets/.) pictures used in README or documentation
 - [`tests/`](tests/) contains the project's test suite and sample meshes.
 - [`docs/`](docs/.) the documentation lives here
-- [`assets/`](assets/.) pictures used in README or documentation

@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import trimesh
 
-from src.roi_hull import fit_open3d_concave_hull
+from src.mainprocessing.anatomy.roi import fit_open3d_concave_hull
 
 
 def _torus_mesh() -> trimesh.Trimesh:
