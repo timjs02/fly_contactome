@@ -3,7 +3,7 @@
 > Research code for exploring the physical contacts between neurons in fly connectome mesh data.
 
 <p align="center">
-  <img src="assets/neuron-contact-hero.svg" alt="Two branching neurons meeting around a highlighted contact patch" width="390">
+  <img src="data/assets/neuron-contact-hero.svg" alt="Two branching neurons meeting around a highlighted contact patch" width="390">
 </p>
 
 The project compares neuron mesh geometry to find nearby surface vertices, quantify contact patches, and visualize the results. The notebooks are the best place to see how the analyses are composed.
