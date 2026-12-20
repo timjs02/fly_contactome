@@ -1,0 +1,60 @@
+---
+---
+
+@import "jekyll-theme-cayman";
+
+/* Custom styles for Fly Contactome documentation */
+
+/* Reduce vertical padding of the top blue banner */
+#header_wrap {
+  padding: 10px 0 !important;
+}
+
+#header_wrap .inner {
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
+}
+
+#project_title {
+  margin-top: 5px !important;
+  margin-bottom: 5px !important;
+  font-size: 28px !important;
+}
+
+#project_tagline {
+  margin-top: 5px !important;
+  margin-bottom: 5px !important;
+  font-size: 16px !important;
+}
+
+/* Homepage button styling */
+.header-nav {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 100;
+}
+
+.homepage-btn {
+  display: inline-block;
+  padding: 6px 12px;
+  background-color: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  text-decoration: none;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 500;
+  transition: background-color 0.2s ease;
+}
+
+.homepage-btn:hover {
+  background-color: rgba(255, 255, 255, 0.3);
+  color: #fff;
+  text-decoration: none;
+}
+
+/* Adjust forkme banner position to avoid overlap */
+#forkme_banner {
+  top: 10px !important;
+  right: 10px !important;
+}
