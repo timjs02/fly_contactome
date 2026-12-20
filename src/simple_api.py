@@ -13,7 +13,9 @@ file or the process environment, then asks direct questions:
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 
 from navis.core import MeshNeuron
 from navis.interfaces.neuprint import Client
@@ -78,6 +80,40 @@ def _prepare_meshes(
         body_id: mesh_repair.fix_mesh_neuron(mesh)
         for body_id, mesh in mesh_dict.items()
     }
+
+
+def _compare_pairs_parallel(
+    comp: NeuronComp,
+    pairs: list[tuple[int, int]],
+    threshold_nm: float,
+    voxel_size_nm: float,
+    analysis_criteria: list[str],
+    max_workers: int | None = None,
+) -> list[dict]:
+    """Compare neuron pairs in parallel using a shared NeuronComp instance.
+
+    The NeuronComp caches (vertices, KD-trees, AABB bounds) are read-only
+    after construction, so they are safe to share across threads. The GIL
+    makes dict operations in the lazy _surface_meshes cache atomic; worst
+    case is duplicate surface-mesh construction, which is benign.
+    """
+    if not pairs:
+        return []
+
+    def _compare(pair: tuple[int, int]) -> dict:
+        body_id_a, body_id_b = pair
+        results = comp.compare_pair_in_memory(
+            body_id_a,
+            body_id_b,
+            threshold_nm=threshold_nm,
+            voxel_size_nm=voxel_size_nm,
+            analysis_criteria=analysis_criteria,
+        )
+        return {"body_id_a": body_id_a, "body_id_b": body_id_b, **results}
+
+    workers = max_workers or (os.cpu_count() or 1)
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        return list(executor.map(_compare, pairs))
 
 
 def get_total_surface(
@@ -273,3 +309,208 @@ def get_surface_in_roi(
     roi_result = comp.build_roi_hull(roi_name, client=client)
     clipped = comp.clip_neuron_to_roi(mesh_dict[int(body_id)], roi_result)
     return float(clipped.trimesh.area) * comp.base_res**2
+
+
+# ----------------------------------------------------------------------
+# Batch workflows for larger experiments
+# ----------------------------------------------------------------------
+
+
+def get_contact_area_batch(
+    pairs: Sequence[tuple[int, int]],
+    method: str = "proximity",
+    threshold_nm: float = 30.0,
+    voxel_size_nm: float = 200.0,
+    lod: int = DEFAULT_LOD,
+    fix_mesh: bool = False,
+    max_workers: int | None = None,
+) -> list[dict]:
+    """Compare contact metrics for multiple neuron pairs in parallel.
+
+    Meshes are fetched once for all unique body IDs, then pairs are compared
+    concurrently using a shared :class:`NeuronComp` instance.
+
+    Args:
+        pairs: Sequence of ``(body_id_a, body_id_b)`` tuples to compare.
+        method: Estimation method (see :func:`get_contact_area`).
+        threshold_nm: Maximum distance between surface points that counts as
+            contact.
+        voxel_size_nm: Side length of the voxel grid (for ``"voxel"`` method).
+        lod: Level of detail of the downloaded meshes.
+        fix_mesh: If True, clean meshes before measuring.
+        max_workers: Maximum number of parallel workers (default: CPU count).
+
+    Returns:
+        List of dicts, one per pair, with keys ``"body_id_a"``,
+        ``"body_id_b"``, and all metrics from the comparison.
+    """
+    if method not in _CONTACT_METHODS:
+        raise ValueError(
+            f"Unknown method {method!r}; available methods: "
+            f"{sorted(_CONTACT_METHODS)}"
+        )
+    if not pairs:
+        return []
+    all_ids = sorted({int(bid) for pair in pairs for bid in pair})
+    mesh_dict = _prepare_meshes(_get_meshes(all_ids, lod), fix_mesh)
+    comp = NeuronComp(mesh_dict)
+    return _compare_pairs_parallel(
+        comp,
+        [(int(a), int(b)) for a, b in pairs],
+        threshold_nm,
+        voxel_size_nm,
+        _CONTACT_METHODS[method],
+        max_workers,
+    )
+
+
+def get_contact_matrix(
+    body_ids: Sequence[int],
+    method: str = "proximity",
+    threshold_nm: float = 30.0,
+    voxel_size_nm: float = 200.0,
+    lod: int = DEFAULT_LOD,
+    fix_mesh: bool = False,
+    max_workers: int | None = None,
+    batch_size: int = 1000,
+) -> list[dict]:
+    """Compute contact metrics for all AABB-overlapping pairs within ``body_ids``.
+
+    Uses bounding-box pruning via :meth:`NeuronComp.get_aabb_pair_batches` to
+    skip non-overlapping pairs efficiently, then compares surviving pairs in
+    parallel.
+
+    Args:
+        body_ids: Sequence of neuPrint body IDs to compare pairwise.
+        method: Estimation method (see :func:`get_contact_area`).
+        threshold_nm: Maximum distance between surface points that counts as
+            contact.
+        voxel_size_nm: Side length of the voxel grid (for ``"voxel"`` method).
+        lod: Level of detail of the downloaded meshes.
+        fix_mesh: If True, clean meshes before measuring.
+        max_workers: Maximum number of parallel workers (default: CPU count).
+        batch_size: Number of pairs to process per AABB-pruning batch.
+
+    Returns:
+        List of dicts, one per overlapping pair, with keys ``"body_id_a"``,
+        ``"body_id_b"``, and all metrics from the comparison.
+    """
+    if method not in _CONTACT_METHODS:
+        raise ValueError(
+            f"Unknown method {method!r}; available methods: "
+            f"{sorted(_CONTACT_METHODS)}"
+        )
+    ids = sorted({int(bid) for bid in body_ids})
+    if len(ids) < 2:
+        return []
+    mesh_dict = _prepare_meshes(_get_meshes(ids, lod), fix_mesh)
+    comp = NeuronComp(mesh_dict)
+    threshold_native = comp.get_native_units(threshold_nm)
+    all_results: list[dict] = []
+    for batch in comp.get_aabb_pair_batches(
+        ids, threshold_native=threshold_native, batch_size=batch_size
+    ):
+        results = _compare_pairs_parallel(
+            comp,
+            batch,
+            threshold_nm,
+            voxel_size_nm,
+            _CONTACT_METHODS[method],
+            max_workers,
+        )
+        all_results.extend(results)
+    return all_results
+
+
+def run_threshold_sweep(
+    body_ids: Sequence[int],
+    thresholds_nm: Sequence[float],
+    method: str = "proximity",
+    voxel_size_nm: float = 200.0,
+    lod: int = DEFAULT_LOD,
+    fix_mesh: bool = False,
+    max_workers: int | None = None,
+    batch_size: int = 1000,
+) -> list[dict]:
+    """Run contact analysis across multiple thresholds for all pairs in ``body_ids``.
+
+    Meshes are fetched once, then for each threshold the AABB-overlapping
+    pairs are compared in parallel.
+
+    Args:
+        body_ids: Sequence of neuPrint body IDs to compare pairwise.
+        thresholds_nm: Sequence of contact distance thresholds in nanometers.
+        method: Estimation method (see :func:`get_contact_area`).
+        voxel_size_nm: Side length of the voxel grid (for ``"voxel"`` method).
+        lod: Level of detail of the downloaded meshes.
+        fix_mesh: If True, clean meshes before measuring.
+        max_workers: Maximum number of parallel workers (default: CPU count).
+        batch_size: Number of pairs to process per AABB-pruning batch.
+
+    Returns:
+        List of dicts, one per ``(threshold, pair)`` combination, with keys
+        ``"threshold_nm"``, ``"body_id_a"``, ``"body_id_b"``, and all metrics.
+    """
+    if method not in _CONTACT_METHODS:
+        raise ValueError(
+            f"Unknown method {method!r}; available methods: "
+            f"{sorted(_CONTACT_METHODS)}"
+        )
+    ids = sorted({int(bid) for bid in body_ids})
+    if len(ids) < 2 or not thresholds_nm:
+        return []
+    mesh_dict = _prepare_meshes(_get_meshes(ids, lod), fix_mesh)
+    comp = NeuronComp(mesh_dict)
+    all_results: list[dict] = []
+    for threshold_nm in thresholds_nm:
+        threshold_native = comp.get_native_units(threshold_nm)
+        for batch in comp.get_aabb_pair_batches(
+            ids, threshold_native=threshold_native, batch_size=batch_size
+        ):
+            results = _compare_pairs_parallel(
+                comp,
+                batch,
+                threshold_nm,
+                voxel_size_nm,
+                _CONTACT_METHODS[method],
+                max_workers,
+            )
+            for r in results:
+                r["threshold_nm"] = threshold_nm
+            all_results.extend(results)
+    return all_results
+
+
+def get_total_surface_batch(
+    body_ids: Sequence[int],
+    method: str = "mesh",
+    lod: int = DEFAULT_LOD,
+    fix_mesh: bool = False,
+    max_workers: int | None = None,
+) -> dict[int, float]:
+    """Return total surface area for multiple neurons in parallel.
+
+    Args:
+        body_ids: Sequence of neuPrint body IDs.
+        method: Estimation method. Currently only ``"mesh"`` is implemented.
+        lod: Level of detail of the downloaded meshes.
+        fix_mesh: If True, clean meshes before measuring.
+        max_workers: Maximum number of parallel workers (default: CPU count).
+
+    Returns:
+        Dict mapping body_id to surface area in nm^2.
+    """
+    if method != "mesh":
+        raise ValueError(f"Unknown method {method!r}; available methods: 'mesh'")
+    ids = [int(bid) for bid in body_ids]
+    if not ids:
+        return {}
+    mesh_dict = _prepare_meshes(_get_meshes(ids, lod), fix_mesh)
+    comp = NeuronComp(mesh_dict)
+
+    def _surface(bid: int) -> tuple[int, float]:
+        return bid, comp.get_mesh_surface_area_nm2(bid)
+
+    workers = max_workers or (os.cpu_count() or 1)
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        return dict(executor.map(_surface, ids))
