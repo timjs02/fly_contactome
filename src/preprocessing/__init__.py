@@ -24,6 +24,7 @@ from preprocessing.neuprint_io import (
     fetch_meshes_via_neuprint,
     get_mesh_dict,
     get_neuprint_client,
+    get_neuprint_token,
 )
 from preprocessing.sftp_io import fetch_mesh_via_sftp, fetch_via_sftp
 
@@ -40,6 +41,7 @@ __all__ = [
     "get_all_mesh_paths",
     "get_mesh_dict",
     "get_neuprint_client",
+    "get_neuprint_token",
     "load_dataset",
     "load_mesh_neuron",
     "load_obj_mesh",

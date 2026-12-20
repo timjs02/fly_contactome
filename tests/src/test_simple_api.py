@@ -52,7 +52,7 @@ class DummyClient:
 def _stub_neuprint(monkeypatch):
     """Stub the network: client constructor, token, and mesh fetch."""
     monkeypatch.setattr(simple_api, "Client", DummyClient)
-    monkeypatch.setattr(simple_api, "YOUR_TOKEN", "dummy-token-for-offline-test")
+    monkeypatch.setenv("NEUPRINT_API_KEY", "dummy-token-for-offline-test")
     monkeypatch.setattr(
         simple_api.neuprint_io,
         "get_mesh_dict",
@@ -77,9 +77,9 @@ def _bypass_span_precheck(monkeypatch):
 
 
 def test_placeholder_token_raises(monkeypatch):
-    monkeypatch.setattr(simple_api, "YOUR_TOKEN", "paste your token here")
+    monkeypatch.setenv("NEUPRINT_API_KEY", "paste your token here")
     simple_api.reset_cache()
-    with pytest.raises(ValueError, match="YOUR_TOKEN"):
+    with pytest.raises(ValueError, match="NEUPRINT_API_KEY"):
         simple_api.get_total_surface(SPHERE_A)
 
 

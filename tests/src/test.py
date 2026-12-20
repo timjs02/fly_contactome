@@ -1,12 +1,19 @@
-from neuprint import Client
+import sys
+from pathlib import Path
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+SRC_DIRECTORY = REPOSITORY_ROOT / "src"
+if str(SRC_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(SRC_DIRECTORY))
+
+from preprocessing.neuprint_io import get_neuprint_client
 import logging
 import navis
 import navis.interfaces.neuprint as neu
 import plotly.offline
 
 """Example:
-    from neuprint import Client
-    client = Client("https://neuprint.janelia.org", dataset='male-cns:v1.0', token=token)
+    client = get_neuprint_client(ds="male-cns:v1.0")
 
     # Get neuron annotations and neuropil innervation
     from neuprint import fetch_neurons
@@ -17,7 +24,7 @@ import plotly.offline
     outgoing_edges, neuron_info = fetch_adjacencies("DNge104")
     incoming_edges, neuron_info2 = fetch_adjacencies(None, "DNge104")    
 """
-c = Client(server="https://neuprint.janelia.org", dataset="male-cns:v1.0", token="PASTE YOUR NEUPRINT API KEY HERE")
+c = get_neuprint_client(ds="male-cns:v1.0")
 print(c.fetch_version())
 
 # q = """

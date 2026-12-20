@@ -2,32 +2,45 @@ import os
 from pathlib import Path
 
 import navis
+from dotenv import load_dotenv
 from navis import NeuronList
 from navis.interfaces.neuprint import Client, fetch_mesh_neuron
 
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+_DEFAULT_DATASET = "male-cns:v1.0"
+_DEFAULT_SERVER = "https://neuprint.janelia.org"
+_PLACEHOLDER_TOKENS = {
+    "paste your token here",
+    "paste your neuprint api key here",
+}
 
-def get_neuprint_client(tok_path: str, ds: str = "male-cns:v1.0") -> Client:
-    """Create a neuprint client for the given dataset and token file.
 
-    Args:
-        ds: Dataset name (e.g. "male-cns:v1.0").
-        tok_path: Path to a text file containing the neuprint API token.
+def get_neuprint_token() -> str:
+    """Load and validate the neuPrint token from the repository environment."""
+    load_dotenv(_REPOSITORY_ROOT / ".env")
+    token = os.getenv("NEUPRINT_API_KEY")
+    normalized_token = token.strip() if token else ""
+    placeholder_token = normalized_token.casefold().replace("_", " ")
+    if not normalized_token or placeholder_token in _PLACEHOLDER_TOKENS:
+        raise ValueError(
+            "NEUPRINT_API_KEY is missing, empty, or still set to a placeholder. "
+            "Copy .env.example to .env in the repository root and set "
+            "NEUPRINT_API_KEY to your neuPrint API token."
+        )
+    return normalized_token
 
-    Returns:
-        An initialized :class:`navis.interfaces.neuprint.Client` instance.
 
-    Raises:
-        FileNotFoundError: If the token file does not exist.
-        ValueError: If the token file is empty or contains only whitespace.
+def get_neuprint_client(
+    ds: str = _DEFAULT_DATASET,
+    *,
+    server: str = _DEFAULT_SERVER,
+) -> Client:
+    """Create a neuPrint client using NEUPRINT_API_KEY from .env or the environment.
+
+    The repository-root .env is loaded regardless of the current working directory.
     """
-    token_file = Path(tok_path)
-    if not token_file.exists():
-        raise FileNotFoundError(f"Neuprint token file not found: {token_file}")
-    with token_file.open("r", encoding="utf-8") as handle:
-        token = handle.read().strip()
-    if not token:
-        raise ValueError(f"Neuprint token file is empty or whitespace: {token_file}")
-    return Client("https://neuprint.janelia.org", dataset=ds, token=token)
+    token = get_neuprint_token()
+    return Client(server, dataset=ds, token=token)
 
 
 def fetch_body_ids_by_type(client: Client, neuron_type: str) -> list[int]:

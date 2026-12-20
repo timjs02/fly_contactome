@@ -24,13 +24,10 @@ This page collects practical routes through the code. The first sections reprodu
 
 ## Compare two neurons with the simple API
 
-The simple API is the shortest route for a one-off neuPrint query. Set the token at runtime, then choose the metric that matches the question:
+The simple API is the shortest route for a one-off neuPrint query. Copy `.env.example` to `.env` in the repository root and set `NEUPRINT_API_KEY`, then choose the metric that matches the question:
 
 ```python
-import os
 import simple_api
-
-simple_api.YOUR_TOKEN = os.environ["NEUPRINT_TOKEN"]
 
 area = simple_api.get_total_surface(17299)
 contact = simple_api.get_contact_area(
@@ -255,7 +252,7 @@ Projections -> vertical and horizontal boundaries -> bush mesh
 
 `dm4_bush_pipeline` performs the online stages and returns the cleaned mesh, synapse tables, filtered pins, spline map, analyzer, selected splines, and projections. For finer control, use `build_splines`, `strip_soma_and_cbf_geodesic`, and `BushesamongTrees` directly.
 
-The notebook [Dm4 bushy detection](https://github.com/timjs02/fly_contactome/blob/main/scripts/examples/example_bushy_detection.ipynb) follows the projection distributions, vertical boundaries, horizontal clustering, and bush visualization stages. Pass `proj_root` explicitly when running the pipeline from a notebook, and provide the neuPrint client or local token file through a secure setup.
+The notebook [Dm4 bushy detection](https://github.com/timjs02/fly_contactome/blob/main/scripts/examples/example_bushy_detection.ipynb) follows the projection distributions, vertical boundaries, horizontal clustering, and bush visualization stages. Pass `proj_root` explicitly when running the pipeline from a notebook, and provide the neuPrint client or configure `NEUPRINT_API_KEY` in the repository-root `.env`.
 
 ## Export and visualize results
 

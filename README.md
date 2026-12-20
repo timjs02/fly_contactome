@@ -3,7 +3,7 @@
 > Research code for exploring the physical contacts between neurons in fly connectome mesh data.
 
 <p align="center">
-  <img src="assets/neuron-contact-hero.svg" alt="Two branching neurons meeting around a highlighted contact patch" width="390">
+  <img src="data/assets/neuron-contact-hero.svg" alt="Two branching neurons meeting around a highlighted contact patch" width="390">
 </p>
 
 The project compares neuron mesh geometry to find nearby surface vertices, quantify contact patches, and visualize the results. The notebooks are the best place to see how the analyses are composed.
@@ -18,11 +18,19 @@ Install the Python dependencies:
 python -m pip install -r requirements.txt
 ```
 
+For neuPrint access, copy `.env.example` to `.env` in the repository root and set `NEUPRINT_API_KEY` to your API token:
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` with your token. The `.env` file is ignored; never commit credentials.
+
 ## Getting started
 
 Open one of the notebooks under [`scripts/simple/`](scripts/simple/) in your notebook environment. The contact example uses neuPrint data; local mesh loading and in-memory analysis helpers are available in `src/preprocessing/` and `src/mainprocessing/`, and one-line access to the most common queries is available in `src/simple_api.py`.
 
-In the simple scripts, put your token into the simple_api variable. In the other scripts, put a file "token.txt" in your repository root folder containing the neuprint API access token for online neuPrint interactions, e.g. fetching meshes.
+The shared neuPrint helpers load your token from `NEUPRINT_API_KEY` in the repository-root `.env` file or the process environment for online neuPrint interactions, e.g. fetching meshes.
 
 Analysis thresholds and reported contact areas are expressed in nanometres and square nanometres, respectively. Mesh coordinates remain in their dataset-native units and are converted using the configured nanometres-per-native-unit scale.
 
@@ -33,7 +41,7 @@ Analysis thresholds and reported contact areas are expressed in nanometres and s
 | [`scripts/example_contact.ipynb`](scripts/example_contact.ipynb)                 | A two-neuron contact comparison: fetches meshes for body IDs `61997` and `117461`, calculates contact metrics, then visualizes adjacent vertices. |
 | [`scripts/example_bushy_detection.ipynb`](scripts/example_bushy_detection.ipynb) | Experimental bush detection and spline-based analysis using mesh geometry and medulla column data.                                                    |
 
-Important to note, these examples connect to neuPrint and needs access credentials (in token.txt) configured locally. Keep credentials private; never commit them.
+Important to note, these examples connect to neuPrint and need `NEUPRINT_API_KEY` configured in `.env`. Keep credentials private; never commit them.
 
 ## Contact measurements
 
@@ -77,7 +85,7 @@ the analysis criteria below (passed as its `analysis_criteria` list):
   - [`src/postprocessing/`](src/postprocessing/) exports tabular summaries and creates visualizations and reports:
     - [`reporting/`](src/postprocessing/reporting/) results output: [`export.py`](src/postprocessing/reporting/export.py) (CSV/JSON exports with metadata) and [`document.py`](src/postprocessing/reporting/document.py) (comparison reports and Markdown run documents).
     - [`viz/`](src/postprocessing/viz/) visualizations: [`static.py`](src/postprocessing/viz/static.py) (static Matplotlib 3D plots), [`interactive.py`](src/postprocessing/viz/interactive.py) (interactive Plotly contact visualizations), and [`navis_view.py`](src/postprocessing/viz/navis_view.py) (navis-based mesh views).
-  - [`src/simple_api.py`](src/simple_api.py) provides one-line helpers (`get_total_surface`, `get_contact_area`, `get_relative_contact`, `get_surface_in_roi`, `plot_contact`) that hide client creation, mesh download, and geometry behind single calls; set `simple_api.YOUR_TOKEN` first.
+  - [`src/simple_api.py`](src/simple_api.py) provides one-line helpers (`get_total_surface`, `get_contact_area`, `get_relative_contact`, `get_surface_in_roi`, `plot_contact`) that hide client creation, mesh download, and geometry behind single calls; they load `NEUPRINT_API_KEY` from `.env`.
   - [`src/config.py`](src/config.py) defines the data, analysis, and visualization configuration objects.
 - [`scripts/`](scripts/.) deployment scripts and database helper scripts
 - [`data/`](data/.) analysis results and data such as mesh files used as input

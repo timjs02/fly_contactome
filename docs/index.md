@@ -71,7 +71,7 @@ For a quick neuPrint-based query, see the [simple API tutorial](tutorials.html#t
 
 ## Credentials and generated data
 
-NeuPrint and SFTP workflows need credentials. Keep tokens and passwords in local ignored files or environment variables; never commit or print them. If an existing notebook contains a pasted credential, remove it from the shared source and rotate that credential.
+NeuPrint and SFTP workflows need credentials. For neuPrint, copy `.env.example` to `.env` in the repository root and set `NEUPRINT_API_KEY`. Keep tokens and passwords in local ignored files or environment variables; never commit or print them. If an existing notebook contains a pasted credential, remove it from the shared source and rotate that credential.
 
 Generated CSV, JSON, pickle, plot, and HTML artifacts belong under configured result directories. They are analysis outputs, not documentation source files.
 

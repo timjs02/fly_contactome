@@ -105,17 +105,9 @@ Parses command-line arguments, calls `run_analysis`, and returns an exit code.
 
 Module: `simple_api` (or `src.simple_api` when using the repository-root import style).
 
-Set the token at runtime and reset the cache when switching credentials or datasets:
+Copy `.env.example` to `.env` in the repository root and set `NEUPRINT_API_KEY` to your token. Import `simple_api` and call its helpers; the shared neuPrint helper loads the token on first use. Reset the cache after changing credentials or datasets.
 
-```python
-import os
-import simple_api
-
-simple_api.YOUR_TOKEN = os.environ["NEUPRINT_TOKEN"]
-simple_api.reset_cache()
-```
-
-`NEUPRINT_SERVER` defaults to `https://neuprint.janelia.org`, `DATASET` to `male-cns:v1.0`, and `DEFAULT_LOD` to `0`. The placeholder token is rejected with a `ValueError` before a network request.
+`NEUPRINT_SERVER` defaults to `https://neuprint.janelia.org`, `DATASET` to `male-cns:v1.0`, and `DEFAULT_LOD` to `0`. Missing, empty, and placeholder token values are rejected with a `ValueError` before a network request.
 
 ### `reset_cache()`
 
@@ -371,7 +363,7 @@ Module: `preprocessing` and its submodules.
 | `mesh_repair.fix_mesh_neuron(mesh, fill_holes=True, remove_fragments=5)` | Clean and repair one mesh in place and return it. |
 | `mesh_repair.navis_fix_mesh_dict(mesh_dict, flags, *, return_originals=False, parallel=False, max_workers=None)` | Apply repair flags to a mesh mapping; optionally return pre-fix snapshots. |
 | `mesh_repair.remove_small_mesh_fragments(mesh, threshold)` | Remove connected components no larger than the threshold. |
-| `neuprint_io.get_neuprint_client(tok_path, ds="male-cns:v1.0")` | Create a client from a local token file. |
+| `neuprint_io.get_neuprint_client(ds="male-cns:v1.0", *, server="https://neuprint.janelia.org")` | Create a client using `NEUPRINT_API_KEY` from the repository-root `.env` or the process environment. |
 | `neuprint_io.fetch_body_ids_by_type(client, neuron_type)` | Fetch sorted distinct body IDs for an exact type. |
 | `neuprint_io.fetch_meshes_via_neuprint(c, nl, lod=0, *, with_synapses=True)` | Fetch a `NeuronList` of meshes. |
 | `neuprint_io.get_mesh_dict(c, body_ids, lod=0)` | Fetch meshes into a body-ID dictionary and reject missing IDs. |
@@ -408,7 +400,7 @@ dm4_bush_pipeline(
 
 The pipeline fetches or reuses column pins, downloads the neuron mesh, fetches synapses, strips soma/cell-body-fiber geometry, builds splines, selects nearby splines, and projects vertices. It returns `run_config`, `mesh_dict`, `clean_mesh`, `strip_diagnostics`, `raw_syn`, `bushy_syn`, `filtered_pins`, `spline_dict`, `bush_analysis`, `selected_splines`, and `projections`.
 
-If `proj_root` is omitted, the current implementation expects the working directory to be `src/` and derives the project root from it. Pass `proj_root` explicitly for a notebook or script launched elsewhere. A client can be supplied directly; otherwise the pipeline looks for `token.txt` at the project root.
+If `proj_root` is omitted, the current implementation expects the working directory to be `src/` and derives the project root from it. Pass `proj_root` explicitly for a notebook or script launched elsewhere. A client can be supplied directly; otherwise the pipeline loads `NEUPRINT_API_KEY` from the repository-root `.env` or the process environment.
 
 ### Spline and mesh helpers
 

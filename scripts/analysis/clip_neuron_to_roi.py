@@ -57,12 +57,6 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="neuPrint dataset name (default: male-cns:v1.0).",
     )
     parser.add_argument(
-        "--token-file",
-        type=Path,
-        default=PROJECT_ROOT / "token.txt",
-        help="Path to the local neuPrint token file (default: repository token.txt).",
-    )
-    parser.add_argument(
         "--base-resolution-nm",
         type=float,
         default=8.0,
@@ -159,7 +153,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.base_resolution_nm <= 0:
         raise ValueError("--base-resolution-nm must be positive")
 
-    client = get_neuprint_client(tok_path=str(args.token_file), ds=args.dataset)
+    client = get_neuprint_client(ds=args.dataset)
     processing = NeuronProcessing(
         base_res=args.base_resolution_nm,
         client=client,

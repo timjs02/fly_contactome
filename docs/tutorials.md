@@ -81,18 +81,15 @@ Measure total surface, estimated contact, relative contact, and an interactive c
 
 ### 1. Provide the credential securely
 
-Set `NEUPRINT_TOKEN` in your local shell or secret manager. Do not paste the value into a notebook, documentation file, or source file.
+Copy `.env.example` to `.env` in the repository root and set `NEUPRINT_API_KEY` to your token. Do not paste the value into a notebook, documentation file, or source file.
 
 ### 2. Import and configure the API
 
 ```python
-import os
 import sys
 
 sys.path.insert(0, "src")
 import simple_api
-
-simple_api.YOUR_TOKEN = os.environ["NEUPRINT_TOKEN"]
 ```
 
 The default server and dataset are `https://neuprint.janelia.org` and `male-cns:v1.0`. The default LOD is `0`, the highest detail.
@@ -156,7 +153,7 @@ Resetting drops the cached client and meshes. Use it when changing credentials o
 
 ### Troubleshooting
 
-- **Placeholder token error:** set `simple_api.YOUR_TOKEN` before the first query and reset the cache after changing it.
+- **Missing or placeholder token error:** set `NEUPRINT_API_KEY` in `.env` before the first query and reset the cache after changing it.
 - **Missing mesh or network error:** check the body ID, dataset, LOD, and neuPrint access.
 - **Unexpected area:** inspect LOD, repair flags, threshold, and whether the mesh is open or irregular. Proximity and vertex-span estimates are not interchangeable.
 
@@ -168,7 +165,7 @@ Fetch one neuPrint neuron, build and save an ROI hull, clip the neuron to that R
 
 ### 1. Create a client and processing object
 
-Keep `token.txt` in a local ignored location; do not commit it.
+Copy `.env.example` to `.env` in the repository root and set `NEUPRINT_API_KEY`; do not commit the `.env` file.
 
 ```python
 import sys
@@ -178,10 +175,7 @@ from navis.interfaces.neuprint import fetch_mesh_neuron
 from mainprocessing.anatomy.roi import NeuronProcessing
 from preprocessing.neuprint_io import get_neuprint_client
 
-client = get_neuprint_client(
-    tok_path="token.txt",
-    ds="male-cns:v1.0",
-)
+client = get_neuprint_client(ds="male-cns:v1.0")
 processing = NeuronProcessing(base_res=8, client=client)
 ```
 
