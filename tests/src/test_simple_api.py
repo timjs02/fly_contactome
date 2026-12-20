@@ -25,6 +25,7 @@ from mainprocessing.anatomy.roi import ROIHullResult
 
 SPHERE_A = 1
 SPHERE_B = 2
+SPHERE_C = 3
 SPHERE_RADIUS = 600.0
 
 
@@ -40,6 +41,7 @@ def _make_icosphere(body_id: int, center) -> MeshNeuron:
 STUB_MESHES = {
     SPHERE_A: _make_icosphere(SPHERE_A, (0, 0, 0)),
     SPHERE_B: _make_icosphere(SPHERE_B, (800, 0, 0)),  # overlaps sphere A
+    SPHERE_C: _make_icosphere(SPHERE_C, (5000, 0, 0)),  # far from A and B
 }
 
 
@@ -174,3 +176,97 @@ def test_plot_contact_returns_figure_with_contact_vertices():
     figure = simple_api.plot_contact(SPHERE_A, SPHERE_B, threshold_nm=400.0)
     trace_names = [trace.name or "" for trace in figure.data]
     assert any("adjacent vertices" in name for name in trace_names)
+
+
+# ----------------------------------------------------------------------
+# Batch workflow tests
+# ----------------------------------------------------------------------
+
+
+def test_get_contact_area_batch():
+    pairs = [(SPHERE_A, SPHERE_B), (SPHERE_B, SPHERE_A)]
+    results = simple_api.get_contact_area_batch(
+        pairs, method="proximity", threshold_nm=400.0
+    )
+    assert len(results) == 2
+    for r in results:
+        assert "body_id_a" in r
+        assert "body_id_b" in r
+        assert "sampled_surface_near_area_nm2_min" in r
+        assert r["sampled_surface_near_area_nm2_min"] > 0
+
+
+def test_get_contact_area_batch_empty():
+    results = simple_api.get_contact_area_batch([], method="proximity")
+    assert results == []
+
+
+def test_get_contact_area_batch_rejects_unknown_method():
+    with pytest.raises(ValueError, match="available methods"):
+        simple_api.get_contact_area_batch(
+            [(SPHERE_A, SPHERE_B)], method="nope"
+        )
+
+
+def test_get_contact_matrix_aabb_pruning():
+    # A and B overlap; C is far away and should be pruned by AABB
+    results = simple_api.get_contact_matrix(
+        [SPHERE_A, SPHERE_B, SPHERE_C],
+        method="proximity",
+        threshold_nm=400.0,
+    )
+    pair_ids = {(r["body_id_a"], r["body_id_b"]) for r in results}
+    # Only the (A, B) pair should survive AABB pruning
+    assert (SPHERE_A, SPHERE_B) in pair_ids or (SPHERE_B, SPHERE_A) in pair_ids
+    assert all(
+        SPHERE_C not in (r["body_id_a"], r["body_id_b"]) for r in results
+    )
+
+
+def test_get_contact_matrix_too_few_ids():
+    results = simple_api.get_contact_matrix([SPHERE_A], method="proximity")
+    assert results == []
+
+
+def test_run_threshold_sweep():
+    thresholds = [200.0, 400.0]
+    results = simple_api.run_threshold_sweep(
+        [SPHERE_A, SPHERE_B],
+        thresholds,
+        method="proximity",
+    )
+    # Should have results for both thresholds (A and B overlap)
+    threshold_values = {r["threshold_nm"] for r in results}
+    assert threshold_values == set(thresholds)
+    for r in results:
+        assert "threshold_nm" in r
+        assert "body_id_a" in r
+        assert "body_id_b" in r
+
+
+def test_run_threshold_sweep_empty():
+    results = simple_api.run_threshold_sweep(
+        [SPHERE_A, SPHERE_B], [], method="proximity"
+    )
+    assert results == []
+
+
+def test_get_total_surface_batch():
+    results = simple_api.get_total_surface_batch(
+        [SPHERE_A, SPHERE_B, SPHERE_C]
+    )
+    assert len(results) == 3
+    assert SPHERE_A in results
+    assert SPHERE_B in results
+    assert SPHERE_C in results
+    # All spheres have the same radius, so areas should be equal
+    assert results[SPHERE_A] == pytest.approx(results[SPHERE_B])
+    assert results[SPHERE_A] == pytest.approx(results[SPHERE_C])
+    # Cross-check against single-pair API
+    single = simple_api.get_total_surface(SPHERE_A)
+    assert results[SPHERE_A] == pytest.approx(single)
+
+
+def test_get_total_surface_batch_empty():
+    results = simple_api.get_total_surface_batch([])
+    assert results == {}
