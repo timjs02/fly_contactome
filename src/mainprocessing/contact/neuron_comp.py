@@ -52,6 +52,7 @@ class NeuronComp(NeuronProcessing):
         run_conf: RunConfig | None = None,
         base_res: float = 8.0,
     ) -> None:
+        """Initialize the mesh registry and its spatial caches."""
         self.base_res = self._validate_positive_finite(base_res, "base_res")
         self.same_type = same_type
         self.run_conf = run_conf

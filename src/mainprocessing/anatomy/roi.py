@@ -281,6 +281,7 @@ class NeuronProcessing:
         base_res: float = 8.0,
         client: Client | None = None,
     ) -> None:
+        """Initialize ROI processing with a coordinate scale and optional client."""
         # Each mesh vertex position is stored in native dataset units, while the
         # scientific thresholds and area metrics are reported in nanometres. This
         # conversion factor keeps the comparison logic consistent across both.

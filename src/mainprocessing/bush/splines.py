@@ -12,13 +12,16 @@ from mainprocessing.bush.geometry import ColumnKey
 
 
 def build_splines(df_pins: pd.DataFrame):
-    """Build splines from neuprint column pin query result dataframe.
+    """Build piecewise-linear splines from neuPrint column-pin data.
 
     Args:
-        pin_dataframe (pd.DataFrame): DataFrame containing the column pin data
+        df_pins: DataFrame with ``hex1``, ``hex2``, ``hemi``, ``depth``, ``x``,
+            ``y``, and ``z`` columns.
 
     Returns:
-        _type_: _description_
+        A dictionary mapping ``(hex1, hex2, hemi)`` column keys to arrays of
+        spline points. Columns with one pin are extended using a neighboring
+        multi-pin spline when possible.
     """
     # Build piecewise linear (k=1) splines for ALL columns to define the global grid
     spline_dict: dict[ColumnKey, np.ndarray] = {}

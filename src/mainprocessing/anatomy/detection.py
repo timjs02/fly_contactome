@@ -24,6 +24,7 @@ class NeuronDetection:
     """
 
     def __init__(self, client: Client, base_res: float = 8.0) -> None:
+        """Initialize nearby-neuron detection with a client and coordinate scale."""
         if client is None:
             raise ValueError("client must be an initialized neuPrint Client")
         self.client = client

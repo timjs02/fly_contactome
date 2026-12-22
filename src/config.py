@@ -56,6 +56,7 @@ class DataConfig:
         nm_per_native_unit: Real = 8,
         annotation_path: str | Path | None = None,
     ) -> None:
+        """Initialize validated mesh input and coordinate-scale settings."""
         # Keep the mesh source and the conversion scale together so later stages
         # cannot silently mix native coordinate units with nanometre-based
         # thresholds and area values.
@@ -72,17 +73,21 @@ class DataConfig:
     
     @property
     def mesh_dir(self) -> Path:
+        """Return the directory containing the input meshes."""
         return self._mesh_dir
 
     @property
     def nm_per_native_unit(self) -> float:
+        """Return the isotropic nanometres-per-native-unit scale."""
         return self._nm_per_native_unit
 
     @property
     def annotation_path(self) -> Path | None:
+        """Return the optional annotation table path, or None."""
         return self._annotation_path
     
     def to_native_unit(self, nm: float) -> float:
+        """Convert a distance in nanometres to dataset-native units."""
         return nm / self._nm_per_native_unit
 
 
@@ -104,6 +109,7 @@ class RunConfig:
         analysis_criteria: list[str] = ["min_frac_adj_verts", "shared_voxel_score", "min_vertex_span_area", "min_vertex_span_area_frac", "save_adj_vertices", "mesh_density"],
         output_dir: str | Path = Path("data/results"),
     ) -> None:
+        """Validate and store threshold-sweep execution settings."""
         # The sweep order matters for reporting, so the CLI input is normalized
         # into a fixed tuple before any comparisons or ranking logic run.
         if not isinstance(thresholds_nm, (tuple, list)):
@@ -154,22 +160,27 @@ class RunConfig:
 
     @property
     def thresholds_nm(self) -> tuple[float, ...]:
+        """Return the ordered, unique contact thresholds in nanometres."""
         return self._thresholds_nm
 
     @property
     def voxel_size_nm(self) -> tuple[float, ...]:
+        """Return the ordered, unique shared-voxel side lengths in nanometres."""
         return self._voxelsizes_nm
 
     @property
     def workers(self) -> int:
+        """Return the maximum number of comparison workers."""
         return self._workers
 
     @property
     def output_dir(self) -> Path:
+        """Return the root directory for run outputs."""
         return self._output_dir
 
     @property
     def analysis_criteria(self) -> list[str]:
+        """Return the list of requested analysis criteria."""
         return self._analysis_criteria
 
 @dataclass(frozen=True)

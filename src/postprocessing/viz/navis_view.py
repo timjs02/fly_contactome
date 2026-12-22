@@ -4,6 +4,16 @@ import plotly.graph_objects as go
 
 
 def navis_visualize(body_id_mesh_dict: dict[int, navis.MeshNeuron], results: dict[str, np.ndarray], body_ids: tuple[int, int]) -> go.Figure:
+	"""Return a 3D figure with two neuron meshes and their adjacent vertices.
+
+	Args:
+		body_id_mesh_dict: Mapping of body IDs to neuron meshes.
+		results: Comparison results containing ``adj_vertices_a`` and ``adj_vertices_b``.
+		body_ids: The two body IDs to display, in mesh order.
+
+	Returns:
+		A Plotly figure with both meshes and highlighted adjacent vertices.
+	"""
 	fig = navis.plot3d(
 		[body_id_mesh_dict[body_ids[0]], body_id_mesh_dict[body_ids[1]]],
 		color=["red", "orange"],
