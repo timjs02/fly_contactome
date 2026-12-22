@@ -11,8 +11,6 @@ This reference describes the public entry points in the current `src/` tree. It 
 <details>
 <summary><strong>Import setup and conventions</strong></summary>
 
-### Import setup and conventions
-
 From the repository root, either add `src/` to `PYTHONPATH` or use the notebook pattern of adding both the repository root and `src/` to `sys.path`:
 
 ```python
@@ -45,8 +43,6 @@ mesh_by_id = {
 
 <details>
 <summary><strong>Configuration</strong></summary>
-
-### Configuration
 
 #### `config.DataConfig`
 
@@ -97,8 +93,6 @@ It is used by the richer parser in `preprocessing/cli.py`; it is not required to
 <details>
 <summary><strong>Local runner API</strong></summary>
 
-### Local runner API
-
 Module: `runner` (executed as `python src/runner.py`).
 
 ```python
@@ -130,8 +124,6 @@ Parses command-line arguments, calls `run_analysis`, and returns an exit code.
 
 <details>
 <summary><strong>High-level simple API</strong></summary>
-
-### High-level simple API
 
 Module: `simple_api` (or `src.simple_api` when using the repository-root import style).
 
@@ -321,8 +313,6 @@ Computes total surface areas in parallel. Only `method="mesh"` is implemented. R
 
 <details>
 <summary><strong>NeuronComp: pairwise contact analysis</strong></summary>
-
-### NeuronComp: pairwise contact analysis
 
 Module: `mainprocessing.contact.neuron_comp`.
 
@@ -577,8 +567,6 @@ Request only the criteria needed for a run. In particular, requesting a face-bas
 <details>
 <summary><strong>ROI and anatomy processing</strong></summary>
 
-### ROI and anatomy processing
-
 Module: `mainprocessing.anatomy.roi`.
 
 #### `NeuronProcessing`
@@ -742,8 +730,6 @@ The fitting defaults are `DEFAULT_ALPHA_FRACTIONS = (0.025, 0.04, 0.06, 0.09, 0.
 <details>
 <summary><strong>Nearby-neuron detection</strong></summary>
 
-### Nearby-neuron detection
-
 Module: `mainprocessing.anatomy.detection`.
 
 <!-- pdoc:start mainprocessing.anatomy.detection.NeuronDetection -->
@@ -762,8 +748,6 @@ Finds candidate neurons sharing any source ROI, downloads their meshes in batche
 
 <details>
 <summary><strong>Preprocessing APIs</strong></summary>
-
-### Preprocessing APIs
 
 Module: `preprocessing` and its submodules.
 
@@ -1018,8 +1002,6 @@ The SFTP functions accept host, username, password, port, and optional known-hos
 <details>
 <summary><strong>Dm4 bush and spline APIs</strong></summary>
 
-### Dm4 bush and spline APIs
-
 #### Pipeline
 
 <!-- pdoc:start mainprocessing.bush.pipeline.dm4_bush_pipeline -->
@@ -1257,8 +1239,6 @@ Projection dataframes retain `vertex_index`, native XYZ coordinates, segment inf
 <details>
 <summary><strong>Reporting and visualization</strong></summary>
 
-### Reporting and visualization
-
 #### Reporting
 
 ##### `export.add_metadata`
@@ -1373,8 +1353,6 @@ Plotly HTML helpers insert a timestamp into the requested filename and do not au
 
 <details>
 <summary><strong>Validation and error behavior</strong></summary>
-
-### Validation and error behavior
 
 Public configuration and geometry APIs generally validate types, finite values, positive scales, array shapes, face indices, and body-ID membership. Invalid inputs raise informative `TypeError`, `ValueError`, `FileNotFoundError`, or backend-specific errors. Do not treat an empty result as permission to ignore a failed fetch or malformed mesh; inspect the exception and the input assumptions.
 
