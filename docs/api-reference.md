@@ -8,8 +8,7 @@ permalink: /api-reference.html
 
 This reference describes the public entry points in the current `src/` tree. It is a source-level reference, not a generated package API: the repository has no packaging metadata, and several modules import one another as top-level modules.
 
-<details>
-<summary><strong>Import setup and conventions</strong></summary>
+## Import setup and conventions
 
 From the repository root, either add `src/` to `PYTHONPATH` or use the notebook pattern of adding both the repository root and `src/` to `sys.path`:
 
@@ -39,12 +38,10 @@ mesh_by_id = {
 | `voxel_size_nm` | Shared-voxel grid side length in nanometres. |
 | Area | Square nanometres unless the result is explicitly a fraction or score. |
 
-</details>
 
-<details>
-<summary><strong>Configuration</strong></summary>
+## Configuration
 
-#### `config.DataConfig`
+### `config.DataConfig`
 
 <!-- pdoc:start config.DataConfig -->
 ```python
@@ -60,7 +57,7 @@ Input locations and the coordinate scale of loaded meshes. The scale assumes iso
 
 Read-only properties are `mesh_dir`, `nm_per_native_unit`, and `annotation_path`. `to_native_unit(nm)` converts a nanometre distance to native units.
 
-#### `config.RunConfig`
+### `config.RunConfig`
 
 <!-- pdoc:start config.RunConfig -->
 ```python
@@ -80,7 +77,7 @@ Thresholds and voxel sizes must be non-empty, finite, duplicate-free sequences. 
 
 The default criteria are `min_frac_adj_verts`, `shared_voxel_score`, `min_vertex_span_area`, `min_vertex_span_area_frac`, `save_adj_vertices`, and `mesh_density`.
 
-#### `config.VisualizationConfig`
+### `config.VisualizationConfig`
 
 <!-- pdoc:start config.VisualizationConfig -->
 A frozen dataclass with the fields `mode`, `results_csv`, `selection`, `top_n`, `body_pair`, `threshold_nm`, `ranking_scope`, and `output_dir`. CLI-selected mode and options for contact-patch visualization.
@@ -88,10 +85,8 @@ A frozen dataclass with the fields `mode`, `results_csv`, `selection`, `top_n`, 
 
 It is used by the richer parser in `preprocessing/cli.py`; it is not required to call the analysis classes directly.
 
-</details>
 
-<details>
-<summary><strong>Local runner API</strong></summary>
+## Local runner API
 
 Module: `runner` (executed as `python src/runner.py`).
 
@@ -120,10 +115,8 @@ main(argv: list[str] | None = None) -> int
 
 Parses command-line arguments, calls `run_analysis`, and returns an exit code.
 
-</details>
 
-<details>
-<summary><strong>High-level simple API</strong></summary>
+## High-level simple API
 
 Module: `simple_api` (or `src.simple_api` when using the repository-root import style).
 
@@ -131,13 +124,13 @@ Copy `.env.example` to `.env` in the repository root and set `NEUPRINT_API_KEY` 
 
 `NEUPRINT_SERVER` defaults to `https://neuprint.janelia.org`, `DATASET` to `male-cns:v1.0`, and `DEFAULT_LOD` to `0`. Missing, empty, and placeholder token values are rejected with a `ValueError` before a network request.
 
-#### `reset_cache()`
+### `reset_cache()`
 
 <!-- pdoc:start simple_api.reset_cache -->
 Drops the cached neuPrint client and all downloaded meshes.
 <!-- pdoc:end simple_api.reset_cache -->
 
-#### `get_total_surface`
+### `get_total_surface`
 
 <!-- pdoc:start simple_api.get_total_surface -->
 ```python
@@ -152,7 +145,7 @@ get_total_surface(
 Return the total surface area of one neuron in square nanometers. `method="mesh"` is the only implemented method. `lod=0` is highest detail; higher values request coarser meshes. `fix_mesh=True` applies the mesh-repair helper before measurement.
 <!-- pdoc:end simple_api.get_total_surface -->
 
-#### `get_contact_area`
+### `get_contact_area`
 
 <!-- pdoc:start simple_api.get_contact_area -->
 ```python
@@ -176,7 +169,7 @@ Return the estimated contact area between two neurons in square nanometers. Meth
 | `vertex_span` | Minimum of the two vertex-span patch estimates, in nm². | Assumes locally uniform vertex spacing and passes the spacing precheck. |
 | `voxel` | Shared-voxel score. | Unitless and count-based; despite the function name, this is not nm². |
 
-#### `get_relative_contact`
+### `get_relative_contact`
 
 <!-- pdoc:start simple_api.get_relative_contact -->
 ```python
@@ -202,7 +195,7 @@ Returns a dimensionless fraction.
 | `vertex_span_frac` | Minimum of the vertex-span patch-area fraction for each neuron. |
 | `combined_frac_adj_verts` | Adjacent vertices divided by all vertices across both meshes. |
 
-#### `plot_contact`
+### `plot_contact`
 
 <!-- pdoc:start simple_api.plot_contact -->
 ```python
@@ -218,7 +211,7 @@ plot_contact(
 Return an interactive plotly figure of two neurons and their contact vertices. Call `.show()` to display it.
 <!-- pdoc:end simple_api.plot_contact -->
 
-#### `get_surface_in_roi`
+### `get_surface_in_roi`
 
 <!-- pdoc:start simple_api.get_surface_in_roi -->
 ```python
@@ -233,11 +226,11 @@ get_surface_in_roi(
 Return the surface area of the part of one neuron inside a named ROI in nm². Builds the selected ROI hull, clips the neuron to it, and returns the clipped surface area. ROI operations require neuPrint access and a valid accepted hull.
 <!-- pdoc:end simple_api.get_surface_in_roi -->
 
-#### Batch and threshold-sweep helpers
+### Batch and threshold-sweep helpers
 
 These helpers use the same contact method names as `get_contact_area`: `proximity`, `vertex_span`, and `voxel`. The `lod` and `fix_mesh` arguments have the same meanings, and `max_workers=None` uses the available CPU count. The voxel method remains a unitless score rather than an area.
 
-##### `get_contact_area_batch`
+#### `get_contact_area_batch`
 
 <!-- pdoc:start simple_api.get_contact_area_batch -->
 ```python
@@ -255,7 +248,7 @@ get_contact_area_batch(
 Fetches each unique body ID once, then compares the requested pairs concurrently using a shared `NeuronComp`. Returns one dictionary per input pair with `body_id_a`, `body_id_b`, and all requested metrics. An empty `pairs` sequence returns `[]`.
 <!-- pdoc:end simple_api.get_contact_area_batch -->
 
-##### `get_contact_matrix`
+#### `get_contact_matrix`
 
 <!-- pdoc:start simple_api.get_contact_matrix -->
 ```python
@@ -274,7 +267,7 @@ get_contact_matrix(
 Uses `NeuronComp.get_aabb_pair_batches` to skip non-overlapping pairs, then compares the surviving pairs in parallel. `batch_size` controls the number of pairs per AABB-pruning batch. Returns one dictionary per overlapping pair with `body_id_a`, `body_id_b`, and all requested metrics. Fewer than two unique body IDs returns `[]`.
 <!-- pdoc:end simple_api.get_contact_matrix -->
 
-##### `run_threshold_sweep`
+#### `run_threshold_sweep`
 
 <!-- pdoc:start simple_api.run_threshold_sweep -->
 ```python
@@ -293,7 +286,7 @@ run_threshold_sweep(
 Fetches the meshes once, then repeats the AABB-pruned parallel comparison for each threshold. Returns one dictionary per `(threshold, pair)` combination with `threshold_nm`, `body_id_a`, `body_id_b`, and all requested metrics. Fewer than two unique body IDs or an empty threshold sequence returns `[]`.
 <!-- pdoc:end simple_api.run_threshold_sweep -->
 
-##### `get_total_surface_batch`
+#### `get_total_surface_batch`
 
 <!-- pdoc:start simple_api.get_total_surface_batch -->
 ```python
@@ -309,10 +302,8 @@ get_total_surface_batch(
 Computes total surface areas in parallel. Only `method="mesh"` is implemented. Returns a dictionary mapping each body ID to its surface area in nm²; an empty body-ID sequence returns `{}`.
 <!-- pdoc:end simple_api.get_total_surface_batch -->
 
-</details>
 
-<details>
-<summary><strong>NeuronComp: pairwise contact analysis</strong></summary>
+## NeuronComp: pairwise contact analysis
 
 Module: `mainprocessing.contact.neuron_comp`.
 
@@ -337,9 +328,9 @@ At least one neuron or a valid directory-loading configuration is required. The 
 
 For face-aware analysis, prefer constructing the object from `MeshNeuron` instances that contain triangular faces. Directory loading in the current minimal path primarily loads vertex arrays; vertex-only metrics do not require faces.
 
-#### Construction and mesh access
+### Construction and mesh access
 
-##### `wrap_mesh_as_neuron`
+#### `wrap_mesh_as_neuron`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.wrap_mesh_as_neuron -->
 ```python
@@ -351,7 +342,7 @@ Wrap raw mesh arrays (e.g., from a manually loaded `.obj`) in a `MeshNeuron`.
 
 Wrap raw arrays in a `MeshNeuron`.
 
-##### `from_obj_dir`
+#### `from_obj_dir`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.from_obj_dir -->
 ```python
@@ -363,7 +354,7 @@ Load `.obj` files from disk, wrap them in `navis.MeshNeuron`, and build `NeuronC
 
 Classmethod for directory-based construction. Review the current vertex-only loading behavior before requesting face-based metrics.
 
-##### `get_meshneuron`
+#### `get_meshneuron`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.get_meshneuron -->
 ```python
@@ -375,7 +366,7 @@ Return the registered `MeshNeuron`.
 
 Return the registered `MeshNeuron`.
 
-##### `get_vertices`
+#### `get_vertices`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.get_vertices -->
 ```python
@@ -387,7 +378,7 @@ Return all vertices or an indexed subset.
 
 Return all vertices or an indexed subset.
 
-##### `set_vertices`
+#### `set_vertices`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.set_vertices -->
 ```python
@@ -399,7 +390,7 @@ Replace vertices and refresh bounds, KD-tree, and surface cache.
 
 Replace vertices and refresh bounds, KD-tree, and surface cache.
 
-##### `get_native_units`
+#### `get_native_units`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.get_native_units -->
 ```python
@@ -411,9 +402,9 @@ Convert nm to native units using `base_res`.
 
 Convert nm to native units using `base_res`.
 
-#### Geometric primitives
+### Geometric primitives
 
-##### `adjacent_vertex_indices`
+#### `adjacent_vertex_indices`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.adjacent_vertex_indices -->
 ```python
@@ -425,7 +416,7 @@ Return two arrays of vertex indices whose nearest vertex on the other mesh is wi
 
 Return two arrays of vertex indices whose nearest vertex on the other mesh is within the inclusive native-unit threshold.
 
-##### `get_mesh_surface_area_nm2`
+#### `get_mesh_surface_area_nm2`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.get_mesh_surface_area_nm2 -->
 ```python
@@ -437,7 +428,7 @@ Return total triangle area in nm².
 
 Return total triangle area in nm².
 
-##### `sampled_surface_proximity_metrics`
+#### `sampled_surface_proximity_metrics`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.sampled_surface_proximity_metrics -->
 ```python
@@ -456,7 +447,7 @@ The proximity result contains:
 - `sampled_surface_near_area_nm2_min`
 - `sampled_surface_near_area_fraction_a` and `sampled_surface_near_area_fraction_b`
 
-##### `count_contact_vertices_by_voxel`
+#### `count_contact_vertices_by_voxel`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.count_contact_vertices_by_voxel -->
 ```python
@@ -468,7 +459,7 @@ Return `(voxel_min_counts, total_score)` for shared occupied voxels.
 
 Return `(voxel_min_counts, total_score)` for shared occupied voxels.
 
-##### `triangle_patch_area_nm2`
+#### `triangle_patch_area_nm2`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.triangle_patch_area_nm2 -->
 ```python
@@ -480,7 +471,7 @@ Sum areas of triangles whose three vertices are all selected; returns nm².
 
 Sum areas of triangles whose three vertices are all selected; returns nm².
 
-##### `boxes_overlap`
+#### `boxes_overlap`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.boxes_overlap -->
 ```python
@@ -492,7 +483,7 @@ Test native-coordinate AABBs expanded by `margin`.
 
 Test native-coordinate AABBs expanded by `margin`.
 
-##### `get_aabb_pair_batches`
+#### `get_aabb_pair_batches`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.get_aabb_pair_batches -->
 ```python
@@ -504,9 +495,9 @@ Yield batches of AABB-qualified pairs.
 
 Yield batches of AABB-qualified pairs.
 
-#### Vertex-span estimation
+### Vertex-span estimation
 
-##### `check_vertex_span_surface_area_assumptions`
+#### `check_vertex_span_surface_area_assumptions`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.check_vertex_span_surface_area_assumptions -->
 ```python
@@ -518,7 +509,7 @@ Checks relative spread in each selected vertex's nearest-neighbor distances. It 
 
 Checks relative spread in each selected vertex's nearest-neighbor distances. It is a vertex-only screen; it does not prove triangle shape or mesh connectivity.
 
-##### `vertex_span_surface_area`
+#### `vertex_span_surface_area`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.vertex_span_surface_area -->
 ```python
@@ -530,7 +521,7 @@ Returns `(area_a, area_b)` in nm². The estimate uses mean nearest-neighbor spac
 
 Returns `(area_a, area_b)` in nm². The estimate uses mean nearest-neighbor spacing and an equilateral-tessellation area model. It does not use mesh faces. Nonempty patches must pass the spacing check; irregular meshes can raise `ValueError`.
 
-#### `compare_pair_in_memory`
+### `compare_pair_in_memory`
 
 <!-- pdoc:start mainprocessing.contact.neuron_comp.NeuronComp.compare_pair_in_memory -->
 ```python
@@ -562,14 +553,12 @@ The first step always selects adjacent vertices using the threshold. Requested c
 
 Request only the criteria needed for a run. In particular, requesting a face-based criterion with vertex-only meshes can raise an error rather than silently producing a meaningful area.
 
-</details>
 
-<details>
-<summary><strong>ROI and anatomy processing</strong></summary>
+## ROI and anatomy processing
 
 Module: `mainprocessing.anatomy.roi`.
 
-#### `NeuronProcessing`
+### `NeuronProcessing`
 
 <!-- pdoc:start mainprocessing.anatomy.roi.NeuronProcessing -->
 ```python
@@ -579,7 +568,7 @@ NeuronProcessing(base_res: float = 8.0, client: Client | None = None)
 ROI and anatomy processing for neuron meshes. Provides methods for ROI selection, hull building, clipping, and Boolean intersection.
 <!-- pdoc:end mainprocessing.anatomy.roi.NeuronProcessing -->
 
-##### `get_available_rois`
+#### `get_available_rois`
 
 <!-- pdoc:start mainprocessing.anatomy.roi.NeuronProcessing.get_available_rois -->
 ```python
@@ -591,7 +580,7 @@ Return sorted ROI names exposed by the dataset.
 
 Return sorted ROI names exposed by the dataset.
 
-##### `select_roi`
+#### `select_roi`
 
 <!-- pdoc:start mainprocessing.anatomy.roi.NeuronProcessing.select_roi -->
 ```python
@@ -603,7 +592,7 @@ Validate an exact name or interactively search ROI names.
 
 Validate an exact name or interactively search ROI names.
 
-##### `build_roi_hull`
+#### `build_roi_hull`
 
 <!-- pdoc:start mainprocessing.anatomy.roi.NeuronProcessing.build_roi_hull -->
 ```python
@@ -615,7 +604,7 @@ Fetch an ROI and fit a validated Open3D concave-hull envelope.
 
 Fetch an ROI and fit a validated Open3D concave-hull envelope.
 
-##### `save_roi_hull`
+#### `save_roi_hull`
 
 <!-- pdoc:start mainprocessing.anatomy.roi.NeuronProcessing.save_roi_hull -->
 ```python
@@ -627,7 +616,7 @@ Pickle a complete `ROIHullResult` and return its path.
 
 Pickle a complete `ROIHullResult` and return its path.
 
-##### `load_roi_hull`
+#### `load_roi_hull`
 
 <!-- pdoc:start mainprocessing.anatomy.roi.NeuronProcessing.load_roi_hull -->
 ```python
@@ -639,7 +628,7 @@ Load and validate a saved `ROIHullResult`.
 
 Load and validate a saved `ROIHullResult`.
 
-##### `clip_neuron_to_roi`
+#### `clip_neuron_to_roi`
 
 <!-- pdoc:start mainprocessing.anatomy.roi.NeuronProcessing.clip_neuron_to_roi -->
 ```python
@@ -651,7 +640,7 @@ Subset vertices/faces inside an accepted hull; no new boundary triangles are cre
 
 Subset vertices/faces inside an accepted hull; no new boundary triangles are created.
 
-##### `intersect_neuron_with_roi`
+#### `intersect_neuron_with_roi`
 
 <!-- pdoc:start mainprocessing.anatomy.roi.NeuronProcessing.intersect_neuron_with_roi -->
 ```python
@@ -665,7 +654,7 @@ Boolean closed-solid intersection; both inputs must be valid volumes.
 
 `clip_neuron_to_roi` and `intersect_neuron_with_roi` answer different questions. Use clipping for an in-ROI subset, and Boolean intersection when a closed-solid result is required. Boolean intersection requires a watertight neuron and an available `manifold` or Blender backend.
 
-##### `get_neuprint_annotations`
+#### `get_neuprint_annotations`
 
 <!-- pdoc:start mainprocessing.anatomy.roi.NeuronProcessing.get_neuprint_annotations -->
 ```python
@@ -677,7 +666,7 @@ Fetch annotation rows; this legacy helper logs request failures and returns an e
 
 Fetch annotation rows; this legacy helper logs request failures and returns an empty DataFrame.
 
-##### `get_neurontype_bybodyid`
+#### `get_neurontype_bybodyid`
 
 <!-- pdoc:start mainprocessing.anatomy.roi.NeuronProcessing.get_neurontype_bybodyid -->
 ```python
@@ -689,7 +678,7 @@ Look up a type in a local annotation table.
 
 Look up a type in a local annotation table.
 
-##### `get_neurons_bytype`
+#### `get_neurons_bytype`
 
 <!-- pdoc:start mainprocessing.anatomy.roi.NeuronProcessing.get_neurons_bytype -->
 ```python
@@ -701,7 +690,7 @@ Filter a local annotation table by exact type.
 
 Filter a local annotation table by exact type.
 
-##### `get_native_units`
+#### `get_native_units`
 
 <!-- pdoc:start mainprocessing.anatomy.roi.NeuronProcessing.get_native_units -->
 ```python
@@ -713,7 +702,7 @@ Convert nm to native units.
 
 Convert nm to native units.
 
-#### ROI result types
+### ROI result types
 
 <!-- pdoc:start mainprocessing.anatomy.roi.ROIHullResult -->
 - `ConcaveHullCandidate`: alpha value, component count, watertightness, winding consistency, volume validity, sampled coverage, volume, and acceptance flag.
@@ -725,10 +714,8 @@ The fitting defaults are `DEFAULT_ALPHA_FRACTIONS = (0.025, 0.04, 0.06, 0.09, 0.
 
 `fit_open3d_concave_hull(mesh, *, n_surface_samples=25000, max_input_points=35000, alpha_fractions=DEFAULT_ALPHA_FRACTIONS, random_seed=0)` tries candidates from tight to loose. A candidate is accepted only when it is a valid single-component volume and covers at least 99.95% of the validation points within tolerance. Failed fits remain inspectable but cannot be used for clipping.
 
-</details>
 
-<details>
-<summary><strong>Nearby-neuron detection</strong></summary>
+## Nearby-neuron detection
 
 Module: `mainprocessing.anatomy.detection`.
 
@@ -744,16 +731,14 @@ find_nearby_neurons(bodyId: int, threshold_nm: float | None = None) -> pd.DataFr
 Finds candidate neurons sharing any source ROI, downloads their meshes in batches, prunes with AABBs, and ranks exact FCL mesh-surface distances. The result has `bodyId` and `distance_nm` columns, sorted by distance and then body ID. An optional threshold is inclusive. An empty result has typed columns rather than an unstructured empty frame.
 <!-- pdoc:end mainprocessing.anatomy.detection.NeuronDetection -->
 
-</details>
 
-<details>
-<summary><strong>Preprocessing APIs</strong></summary>
+## Preprocessing APIs
 
 Module: `preprocessing` and its submodules.
 
-#### `mesh_io`
+### `mesh_io`
 
-##### `load_obj_vertices`
+#### `load_obj_vertices`
 
 <!-- pdoc:start preprocessing.mesh_io.load_obj_vertices -->
 ```python
@@ -765,7 +750,7 @@ Read OBJ `v` records into an `(n, 3)` float array.
 
 Read OBJ `v` records into an `(n, 3)` float array.
 
-##### `get_all_mesh_paths`
+#### `get_all_mesh_paths`
 
 <!-- pdoc:start preprocessing.mesh_io.get_all_mesh_paths -->
 ```python
@@ -777,7 +762,7 @@ Recursively discover numeric-stem OBJ files as `{body_id: path}`.
 
 Recursively discover numeric-stem OBJ files as `{body_id: path}`.
 
-##### `load_obj_mesh`
+#### `load_obj_mesh`
 
 <!-- pdoc:start preprocessing.mesh_io.load_obj_mesh -->
 ```python
@@ -789,7 +774,7 @@ Read vertices and triangulate polygonal faces, including negative OBJ indices.
 
 Read vertices and triangulate polygonal faces, including negative OBJ indices.
 
-##### `load_mesh_neuron`
+#### `load_mesh_neuron`
 
 <!-- pdoc:start preprocessing.mesh_io.load_mesh_neuron -->
 ```python
@@ -801,7 +786,7 @@ Load a face-aware `MeshNeuron` with validated units and geometry.
 
 Load a face-aware `MeshNeuron` with validated units and geometry.
 
-##### `preload_mesh_neurons`
+#### `preload_mesh_neurons`
 
 <!-- pdoc:start preprocessing.mesh_io.preload_mesh_neurons -->
 ```python
@@ -813,7 +798,7 @@ Load a non-empty body-ID registry with faces for navis analysis; file and geomet
 
 Load a non-empty body-ID registry with faces for navis analysis; file and geometry errors propagate.
 
-##### `preload_meshes`
+#### `preload_meshes`
 
 <!-- pdoc:start preprocessing.mesh_io.preload_meshes -->
 ```python
@@ -825,7 +810,7 @@ Load vertex arrays for a body-ID/path mapping.
 
 Load vertex arrays for a body-ID/path mapping.
 
-##### `preload_meshbounds`
+#### `preload_meshbounds`
 
 <!-- pdoc:start preprocessing.mesh_io.preload_meshbounds -->
 ```python
@@ -837,7 +822,7 @@ Precompute AABB bounds.
 
 Precompute AABB bounds.
 
-##### `preload_meshtrees`
+#### `preload_meshtrees`
 
 <!-- pdoc:start preprocessing.mesh_io.preload_meshtrees -->
 ```python
@@ -849,9 +834,9 @@ Build reusable balanced SciPy KD-trees.
 
 Build reusable balanced SciPy KD-trees.
 
-#### `mesh_repair`
+### `mesh_repair`
 
-##### `fix_mesh_neuron`
+#### `fix_mesh_neuron`
 
 <!-- pdoc:start preprocessing.mesh_repair.fix_mesh_neuron -->
 ```python
@@ -863,7 +848,7 @@ Clean and repair one mesh in place and return it.
 
 Clean and repair one mesh in place and return it.
 
-##### `navis_fix_mesh_dict`
+#### `navis_fix_mesh_dict`
 
 <!-- pdoc:start preprocessing.mesh_repair.navis_fix_mesh_dict -->
 ```python
@@ -875,7 +860,7 @@ Apply repair flags to a mesh mapping; optionally return pre-fix snapshots.
 
 Apply repair flags to a mesh mapping; optionally return pre-fix snapshots.
 
-##### `remove_small_mesh_fragments`
+#### `remove_small_mesh_fragments`
 
 <!-- pdoc:start preprocessing.mesh_repair.remove_small_mesh_fragments -->
 ```python
@@ -887,9 +872,9 @@ Remove connected components no larger than the threshold.
 
 Remove connected components no larger than the threshold.
 
-#### `neuprint_io`
+### `neuprint_io`
 
-##### `get_neuprint_token`
+#### `get_neuprint_token`
 
 <!-- pdoc:start preprocessing.neuprint_io.get_neuprint_token -->
 ```python
@@ -901,7 +886,7 @@ Load and validate `NEUPRINT_API_KEY` from the repository-root `.env` or the proc
 
 Load and validate `NEUPRINT_API_KEY` from the repository-root `.env` or the process environment; reject missing, empty, or placeholder values.
 
-##### `get_neuprint_client`
+#### `get_neuprint_client`
 
 <!-- pdoc:start preprocessing.neuprint_io.get_neuprint_client -->
 ```python
@@ -913,7 +898,7 @@ Create a client using `NEUPRINT_API_KEY`; the repository-root `.env` is loaded r
 
 Create a client using `NEUPRINT_API_KEY`; the repository-root `.env` is loaded regardless of the current working directory.
 
-##### `fetch_body_ids_by_type`
+#### `fetch_body_ids_by_type`
 
 <!-- pdoc:start preprocessing.neuprint_io.fetch_body_ids_by_type -->
 ```python
@@ -925,7 +910,7 @@ Fetch sorted distinct body IDs for an exact type.
 
 Fetch sorted distinct body IDs for an exact type.
 
-##### `fetch_meshes_via_neuprint`
+#### `fetch_meshes_via_neuprint`
 
 <!-- pdoc:start preprocessing.neuprint_io.fetch_meshes_via_neuprint -->
 ```python
@@ -937,7 +922,7 @@ Fetch a `NeuronList` of meshes.
 
 Fetch a `NeuronList` of meshes.
 
-##### `get_mesh_dict`
+#### `get_mesh_dict`
 
 <!-- pdoc:start preprocessing.neuprint_io.get_mesh_dict -->
 ```python
@@ -949,9 +934,9 @@ Fetch meshes into a body-ID dictionary and reject missing IDs.
 
 Fetch meshes into a body-ID dictionary and reject missing IDs.
 
-#### `datasets`
+### `datasets`
 
-##### `load_dataset`
+#### `load_dataset`
 
 <!-- pdoc:start preprocessing.datasets.load_dataset -->
 ```python
@@ -963,7 +948,7 @@ Load Feather, Parquet, CSV, TSV, or text data, optionally rename columns and dro
 
 Load Feather, Parquet, CSV, TSV, or text data, optionally rename columns and drop incomplete rows.
 
-##### `fetch_medulla_column_pins`
+#### `fetch_medulla_column_pins`
 
 <!-- pdoc:start preprocessing.datasets.fetch_medulla_column_pins -->
 ```python
@@ -975,9 +960,9 @@ Fetch medulla column-pin positions with ROI and hemisphere fields.
 
 Fetch medulla column-pin positions with ROI and hemisphere fields.
 
-#### `sftp_io`
+### `sftp_io`
 
-##### `fetch_mesh_via_sftp`
+#### `fetch_mesh_via_sftp`
 
 <!-- pdoc:start preprocessing.sftp_io.fetch_mesh_via_sftp -->
 Async grouped OBJ download using the remote layout `{type}/{body_id}.obj`.
@@ -985,7 +970,7 @@ Async grouped OBJ download using the remote layout `{type}/{body_id}.obj`.
 
 Async grouped OBJ download using the remote layout `{type}/{body_id}.obj`.
 
-##### `fetch_via_sftp`
+#### `fetch_via_sftp`
 
 <!-- pdoc:start preprocessing.sftp_io.fetch_via_sftp -->
 Async recursive download of remote files or directories.
@@ -997,12 +982,10 @@ The SFTP functions accept host, username, password, port, and optional known-hos
 
 `preprocessing.cli.build_runner_argument_parser()` and `parse_runner_config(argv)` provide the richer parser and configuration objects described in the workflow compatibility notes. They are separate from the minimal `src/runner.py` parser.
 
-</details>
 
-<details>
-<summary><strong>Dm4 bush and spline APIs</strong></summary>
+## Dm4 bush and spline APIs
 
-#### Pipeline
+### Pipeline
 
 <!-- pdoc:start mainprocessing.bush.pipeline.dm4_bush_pipeline -->
 ```python
@@ -1028,9 +1011,9 @@ The pipeline fetches or reuses column pins, downloads the neuron mesh, fetches s
 
 If `proj_root` is omitted, the current implementation expects the working directory to be `src/` and derives the project root from it. Pass `proj_root` explicitly for a notebook or script launched elsewhere. A client can be supplied directly; otherwise the pipeline loads `NEUPRINT_API_KEY` from the repository-root `.env` or the process environment.
 
-#### Spline and mesh helpers
+### Spline and mesh helpers
 
-##### `build_splines`
+#### `build_splines`
 
 <!-- pdoc:start mainprocessing.bush.splines.build_splines -->
 ```python
@@ -1042,7 +1025,7 @@ Build piecewise-linear column splines keyed by `(hex1, hex2, hemi)`; single-pin 
 
 Build piecewise-linear column splines keyed by `(hex1, hex2, hemi)`; single-pin columns are extended from a neighboring spline.
 
-##### `strip_soma_and_cbf_geodesic`
+#### `strip_soma_and_cbf_geodesic`
 
 <!-- pdoc:start mainprocessing.bush.splines.strip_soma_and_cbf_geodesic -->
 ```python
@@ -1054,7 +1037,7 @@ Cut soma/CBF geometry using mesh geodesics while retaining relevant disconnected
 
 Cut soma/CBF geometry using mesh geodesics while retaining relevant disconnected arbor islands.
 
-##### `split_bush_mesh_components`
+#### `split_bush_mesh_components`
 
 <!-- pdoc:start mainprocessing.bush.geometry.split_bush_mesh_components -->
 ```python
@@ -1066,7 +1049,7 @@ Return `(discarded, largest_component)` meshes.
 
 Return `(discarded, largest_component)` meshes.
 
-##### `heal_bush_mesh`
+#### `heal_bush_mesh`
 
 <!-- pdoc:start mainprocessing.bush.geometry.heal_bush_mesh -->
 Grow a cropped bush through bounded edge-connected faces; returns added source-face indices and a healed mesh.
@@ -1074,7 +1057,7 @@ Grow a cropped bush through bounded edge-connected faces; returns added source-f
 
 Grow a cropped bush through bounded edge-connected faces; returns added source-face indices and a healed mesh.
 
-##### `pca_tangential_cutoff`
+#### `pca_tangential_cutoff`
 
 <!-- pdoc:start mainprocessing.bush.geometry.pca_tangential_cutoff -->
 ```python
@@ -1086,7 +1069,7 @@ Filter a mesh toward a PCA tangential sheet; returns cleaned arrays and diagnost
 
 Filter a mesh toward a PCA tangential sheet; returns cleaned arrays and diagnostic masks.
 
-##### `get_native_units`
+#### `get_native_units`
 
 <!-- pdoc:start mainprocessing.bush.geometry.get_native_units -->
 ```python
@@ -1098,7 +1081,7 @@ Convert a distance in nanometres to native units using the module's fixed `8 nm`
 
 Convert a distance in nanometres to native units using the module's fixed `8 nm` scale.
 
-#### `BushesamongTrees`
+### `BushesamongTrees`
 
 <!-- pdoc:start mainprocessing.bush.analysis.BushesamongTrees -->
 ```python
@@ -1108,7 +1091,7 @@ BushesamongTrees(mesh_map: MeshMap, spline_map: SplineMap)
 Analysis of Dm4 bushy arbors among trees. Provides methods for spline selection, vertex projection, boundary detection, and bush cropping.
 <!-- pdoc:end mainprocessing.bush.analysis.BushesamongTrees -->
 
-##### `parallel_map`
+#### `parallel_map`
 
 <!-- pdoc:start mainprocessing.bush.analysis.BushesamongTrees.parallel_map -->
 ```python
@@ -1120,7 +1103,7 @@ Apply a function concurrently while preserving input order; exceptions propagate
 
 Apply a function concurrently while preserving input order; exceptions propagate to the caller.
 
-##### `select_splines_in_neuron_bounds`
+#### `select_splines_in_neuron_bounds`
 
 <!-- pdoc:start mainprocessing.bush.analysis.BushesamongTrees.select_splines_in_neuron_bounds -->
 ```python
@@ -1132,7 +1115,7 @@ Select splines with a sampled point near the mesh.
 
 Select splines with a sampled point near the mesh.
 
-##### `iter_project_on_splines`
+#### `iter_project_on_splines`
 
 <!-- pdoc:start mainprocessing.bush.analysis.BushesamongTrees.iter_project_on_splines -->
 ```python
@@ -1144,7 +1127,7 @@ Yield `(column_key, projection_dataframe)` pairs.
 
 Yield `(column_key, projection_dataframe)` pairs.
 
-##### `snap_vertices_to_spline`
+#### `snap_vertices_to_spline`
 
 <!-- pdoc:start mainprocessing.bush.analysis.BushesamongTrees.snap_vertices_to_spline -->
 ```python
@@ -1156,7 +1139,7 @@ Project every source vertex to the closest spline segment.
 
 Project every source vertex to the closest spline segment.
 
-##### `dm4_spline_projection_distribution`
+#### `dm4_spline_projection_distribution`
 
 <!-- pdoc:start mainprocessing.bush.analysis.BushesamongTrees.dm4_spline_projection_distribution -->
 Plot projection histograms/KDEs and return mode summaries.
@@ -1164,7 +1147,7 @@ Plot projection histograms/KDEs and return mode summaries.
 
 Plot projection histograms/KDEs and return mode summaries.
 
-##### `find_vertical_bush_boundary`
+#### `find_vertical_bush_boundary`
 
 <!-- pdoc:start mainprocessing.bush.analysis.BushesamongTrees.find_vertical_bush_boundary -->
 ```python
@@ -1176,7 +1159,7 @@ Find the main KDE-mode arclength interval.
 
 Find the main KDE-mode arclength interval.
 
-##### `find_splinal_plane_origin` / `get_plane` / `project_vertices_to_plane`
+#### `find_splinal_plane_origin` / `get_plane` / `project_vertices_to_plane`
 
 <!-- pdoc:start mainprocessing.bush.analysis.plane_helpers -->
 Construct and use a plane normal to a spline tangent: `find_splinal_plane_origin(...)`, `get_plane(...)`, `project_vertices_to_plane(...)`.
@@ -1184,7 +1167,7 @@ Construct and use a plane normal to a spline tangent: `find_splinal_plane_origin
 
 Construct and use a plane normal to a spline tangent.
 
-##### `get_aliasing_error_from_hist`
+#### `get_aliasing_error_from_hist`
 
 <!-- pdoc:start mainprocessing.bush.analysis.BushesamongTrees.get_aliasing_error_from_hist -->
 ```python
@@ -1196,7 +1179,7 @@ Compare column clouds using normalized histogram intersection; returns `Aliasing
 
 Compare column clouds using normalized histogram intersection; returns `AliasingResult`.
 
-##### `find_horizontal_bush_boundary`
+#### `find_horizontal_bush_boundary`
 
 <!-- pdoc:start mainprocessing.bush.analysis.BushesamongTrees.find_horizontal_bush_boundary -->
 ```python
@@ -1208,7 +1191,7 @@ Select a DBSCAN cluster near the spline origin.
 
 Select a DBSCAN cluster near the spline origin.
 
-##### `get_bush_from_boundaries`
+#### `get_bush_from_boundaries`
 
 <!-- pdoc:start mainprocessing.bush.analysis.BushesamongTrees.get_bush_from_boundaries -->
 ```python
@@ -1222,7 +1205,7 @@ Crop to fully enclosed faces and return a `BushMeshResult`.
 
 Projection dataframes retain `vertex_index`, native XYZ coordinates, segment information, `arclength_nm`, projected native coordinates, and `radial_distance_nm`. Plane projections use `plane_u_nm`, `plane_v_nm`, and `plane_offset_nm`.
 
-#### Bush data types
+### Bush data types
 
 `ColumnKey` is the `(hex1, hex2, hemi)` tuple used to identify a medulla column. `SplineMap` maps column keys to spline point arrays, and `MeshMap` maps body IDs to `MeshNeuron` objects.
 
@@ -1234,14 +1217,12 @@ Projection dataframes retain `vertex_index`, native XYZ coordinates, segment inf
 | `BushMeshResult` | `mesh` is the cropped mesh; `source_vertex_indices` and `source_face_indices` map it back to the source mesh; `discarded_vertex_count` records retention diagnostics. |
 | `AliasingResult` | `neighbor_scores` contains neighboring-column scores, `all_pairs_matrix` contains all-pairs scores, and `per_column_summary` contains per-column summaries. |
 
-</details>
 
-<details>
-<summary><strong>Reporting and visualization</strong></summary>
+## Reporting and visualization
 
-#### Reporting
+### Reporting
 
-##### `export.add_metadata`
+#### `export.add_metadata`
 
 <!-- pdoc:start postprocessing.reporting.export.add_metadata -->
 ```python
@@ -1253,7 +1234,7 @@ Build a `{"meta": ...}` metadata mapping with a default `units` field.
 
 Build a `{"meta": ...}` metadata mapping with a default `units` field.
 
-##### `export.export_to_csv`
+#### `export.export_to_csv`
 
 <!-- pdoc:start postprocessing.reporting.export.export_to_csv -->
 ```python
@@ -1265,7 +1246,7 @@ Write a timestamped CSV and companion metadata JSON; return the CSV path.
 
 Write a timestamped CSV and companion metadata JSON; return the CSV path.
 
-##### `export.export_voxel_counts`
+#### `export.export_voxel_counts`
 
 <!-- pdoc:start postprocessing.reporting.export.export_voxel_counts -->
 ```python
@@ -1277,7 +1258,7 @@ Write adjacent-vertex, voxel, and summary rows to CSV or TSV.
 
 Write adjacent-vertex, voxel, and summary rows to CSV or TSV.
 
-##### `document.comparison_report`
+#### `document.comparison_report`
 
 <!-- pdoc:start postprocessing.reporting.document.comparison_report -->
 ```python
@@ -1289,7 +1270,7 @@ Write threshold/voxel summary and pair CSVs for records containing `score` and `
 
 Write threshold/voxel summary and pair CSVs for records containing `score` and `min_contact_area`.
 
-##### `document.write_run_document`
+#### `document.write_run_document`
 
 <!-- pdoc:start postprocessing.reporting.document.write_run_document -->
 Write a Markdown run report with relative links to existing artifacts.
@@ -1297,9 +1278,9 @@ Write a Markdown run report with relative links to existing artifacts.
 
 Write a Markdown run report with relative links to existing artifacts.
 
-#### Visualization
+### Visualization
 
-##### `viz.static.plot_3d_points`
+#### `viz.static.plot_3d_points`
 
 <!-- pdoc:start postprocessing.viz.static.plot_3d_points -->
 ```python
@@ -1311,7 +1292,7 @@ Return a Matplotlib figure and 3D axes for one or more labeled point clouds.
 
 Return a Matplotlib figure and 3D axes for one or more labeled point clouds.
 
-##### `viz.interactive.plot_3d_points_interactive`
+#### `viz.interactive.plot_3d_points_interactive`
 
 <!-- pdoc:start postprocessing.viz.interactive.plot_3d_points_interactive -->
 ```python
@@ -1323,7 +1304,7 @@ Save a standalone Plotly HTML file or delegate to the Matplotlib backend; return
 
 Save a standalone Plotly HTML file or delegate to the Matplotlib backend; returns the figure, not the generated path.
 
-##### `viz.interactive.visualize_contact_results`
+#### `viz.interactive.visualize_contact_results`
 
 <!-- pdoc:start postprocessing.viz.interactive.visualize_contact_results -->
 ```python
@@ -1335,7 +1316,7 @@ Select saved pairs by area, score, or exact body pair and return HTML paths.
 
 Select saved pairs by area, score, or exact body pair and return HTML paths. This helper has the CSV and constructor compatibility issues described in [Architecture and workflows](workflows.html).
 
-##### `viz.navis_view.navis_visualize`
+#### `viz.navis_view.navis_visualize`
 
 <!-- pdoc:start postprocessing.viz.navis_view.navis_visualize -->
 ```python
@@ -1349,13 +1330,10 @@ Return a navis/Plotly figure with both meshes and `adj_vertices_a`/`adj_vertices
 
 Plotly HTML helpers insert a timestamp into the requested filename and do not automatically open a browser.
 
-</details>
 
-<details>
-<summary><strong>Validation and error behavior</strong></summary>
+## Validation and error behavior
 
 Public configuration and geometry APIs generally validate types, finite values, positive scales, array shapes, face indices, and body-ID membership. Invalid inputs raise informative `TypeError`, `ValueError`, `FileNotFoundError`, or backend-specific errors. Do not treat an empty result as permission to ignore a failed fetch or malformed mesh; inspect the exception and the input assumptions.
 
 For reproducible analyses, record the coordinate scale, thresholds, voxel sizes, LOD, repair flags, dataset, and source body IDs in the output metadata.
 
-</details>
