@@ -23,6 +23,19 @@ Local OBJ files / neuPrint / SFTP
 
 The reusable pipeline lives in `src/`. Notebooks and scripts under `scripts/` are exploratory entry points that compose those modules; they are not a substitute for the modular pipeline when a repeatable analysis is needed.
 
+## Contact estimation workflow
+
+The diagram below connects mesh preparation and unit conversion to the alternative contact metrics used by `NeuronComp`. It also distinguishes area estimates, dimensionless fractions, and the unitless shared-voxel score.
+
+[Open the standalone contact-estimation diagram]({{ '/diagrams/contact-estimation.html' | prepend: site.baseurl }}).
+
+<iframe
+  src="{{ '/diagrams/contact-estimation.html' | prepend: site.baseurl }}"
+  title="How contact is estimated"
+  loading="lazy"
+  style="width: 100%; height: 1800px; border: 1px solid #d0d7de; border-radius: 6px;"
+></iframe>
+
 ## Repository map
 
 | Path | Role |
